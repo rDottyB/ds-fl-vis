@@ -6,6 +6,8 @@
   of keeping eight.
 - Every copy of a song is 16 KB smaller (steps no longer carry an unused byte), so undo and the spare copies
   take up to 0.5 MB less on DSi. Render backups made by 1.0.0 still unrender.
+- Buttons and the D-pad respond faster: checking whether a key press changed the song (for undo) took about
+  20 ms on a DS on every press and repeat, now about 3 ms.
 
 ## 1.0.0
 

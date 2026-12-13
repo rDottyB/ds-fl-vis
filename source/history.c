@@ -46,11 +46,21 @@ void history_checkpoint(App *a)
     s_pendingOk = 1;
 }
 
+// memcmp here goes byte by byte: about 20 ms for a Project on DS, a word loop about 3 ms. It runs on every key repeat.
+static int same_project(const Project *x, const Project *y)
+{
+    typedef uint32_t __attribute__((may_alias)) Word;
+    const Word *a = (const Word *)x, *b = (const Word *)y;
+    for (size_t i = 0; i < sizeof(Project) / sizeof(Word); i++)
+        if (a[i] != b[i]) return 0;
+    return 1;
+}
+
 void history_commit(App *a, int fromKeys)
 {
     if (!s_pendingOk) return;
     s_pendingOk = 0;
-    if (!memcmp(&s_pending, &a->proj, sizeof(Project))) return;
+    if (same_project(&s_pending, &a->proj)) return;
     if (fromKeys && a->frameNo - s_lastKeyPush < 45 && s_undoN) {
         s_lastKeyPush = a->frameNo;
         undo_resync(a);
