@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: Open, New, MIDI import and Recover replaced your song without asking. If it has changes you haven't
+  saved, they now ask first: A or the button goes ahead, B or Keep it stays on your song.
 - Fixed: autosave never ran while a song was playing. Now it does, after 2 seconds without a tap or a button
   press, and the music keeps playing.
 - Fixed: a broken MIDI file could freeze DS-FL during import.

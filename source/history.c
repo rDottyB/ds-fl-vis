@@ -19,6 +19,8 @@ static int s_pendingOk;
 static uint32_t s_lastKeyPush;
 
 static int s_refOk;
+static uint32_t s_savedCrc;
+static int s_savedOk;
 
 static void push(Project **stack, int *n, const Project *p)
 {
@@ -130,6 +132,7 @@ void act_load_autosave(App *a)
     audio_stop();
     audio_replace_project(&p);
     act_project_changed(a, "Recovered the autosave");
+    history_mark_unsaved();
 }
 
 void history_autosave_tick(App *a, int busy)
@@ -157,7 +160,21 @@ void history_reset(App *a)
     s_pendingOk = 0;
     s_refOk = 0;
     s_autoRef = a->proj;
+    history_mark_saved(a);
 }
+
+static uint32_t proj_crc(const App *a) { return project_crc32((const uint8_t *)&a->proj, sizeof(Project)); }
+
+void history_mark_saved(App *a)
+{
+    s_savedCrc = proj_crc(a);
+    s_savedOk = 1;
+}
+
+/* Recovered or imported songs are not in a file yet. */
+void history_mark_unsaved(void) { s_savedOk = 0; }
+
+int history_unsaved(const App *a) { return !s_savedOk || proj_crc(a) != s_savedCrc; }
 
 void history_idle(App *a)
 {
