@@ -132,9 +132,12 @@ void act_load_autosave(App *a)
     act_project_changed(a, "Recovered the autosave");
 }
 
-void history_autosave_tick(App *a, int touching)
+void history_autosave_tick(App *a, int busy)
 {
-    if (!a->setAutosave || !storage_ok() || a->tr.playing || touching) return;
+    static uint32_t busyAt;
+    if (busy) busyAt = a->frameNo;
+    if (!a->setAutosave || !storage_ok() || busy) return;
+    if (a->tr.playing && a->frameNo - busyAt < 120) return;
     if (a->frameNo - a->lastAutosave < 60u * 180) return;
     a->lastAutosave = a->frameNo;
     if (!memcmp(&s_autoRef, &a->proj, sizeof(Project))) return;

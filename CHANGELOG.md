@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: autosave never ran while a song was playing. Now it does, after 2 seconds without a tap or a button
+  press, and the music keeps playing.
 - Fixed: a broken MIDI file could freeze DS-FL during import.
 
 ## 1.0.0
