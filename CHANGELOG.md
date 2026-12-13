@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- About 760 KB more free memory: opening, importing and exporting now share one spare copy of the song instead
+  of keeping eight.
+
 ## 1.0.0
 
 First public release.

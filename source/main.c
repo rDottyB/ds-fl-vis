@@ -637,10 +637,10 @@ void act_project_changed(App *a, const char *ok)
 
 void act_new_project(App *a)
 {
-    static Project p;
-    engine_default_project(&p);
+    Project *p = &project_scratch;
+    engine_default_project(p);
     audio_stop();
-    audio_replace_project(&p);
+    audio_replace_project(p);
     a->projFile[0] = 0;
     act_project_changed(a, "New project");
 }
@@ -729,32 +729,32 @@ int act_load_kit(App *a, const char *dir)
 
 void act_new_tutorial(App *a)
 {
-    static Project p;
-    engine_default_project(&p);
-    p.noteCount = 0;
-    memset(p.clips, 0, sizeof(p.clips));
-    for (int i = 0; i < DSFL_PATTERNS; i++) engine_init_pattern(&p.pat[i], i);
-    snprintf(p.pat[0].name, sizeof(p.pat[0].name), "My beat");
-    snprintf(p.name, sizeof(p.name), "My first beat");
-    p.bpm = 140;
-    p.songMode = 0;
-    p.curPat = 0;
-    p.numChannels = 4;
+    Project *p = &project_scratch;
+    engine_default_project(p);
+    p->noteCount = 0;
+    memset(p->clips, 0, sizeof(p->clips));
+    for (int i = 0; i < DSFL_PATTERNS; i++) engine_init_pattern(&p->pat[i], i);
+    snprintf(p->pat[0].name, sizeof(p->pat[0].name), "My beat");
+    snprintf(p->name, sizeof(p->name), "My first beat");
+    p->bpm = 140;
+    p->songMode = 0;
+    p->curPat = 0;
+    p->numChannels = 4;
     static const char *nm[4] = { "Kick", "Clap", "Hat", "808" };
     static const uint8_t kit[4] = { KIT_KICK, KIT_CLAP, KIT_HAT, KIT_808 };
     for (int i = 0; i < DSFL_CHANNELS; i++) {
-        engine_init_channel(&p.ch[i], i);
-        if (i >= 4) p.ch[i].used = 0;
+        engine_init_channel(&p->ch[i], i);
+        if (i >= 4) p->ch[i].used = 0;
     }
     for (int i = 0; i < 4; i++) {
-        Channel *c = &p.ch[i];
+        Channel *c = &p->ch[i];
         engine_set_kit_defaults(c, kit[i]);
         snprintf(c->name, DSFL_NAME_MAX, "%s", nm[i]);
         c->mixTrack = i == 3 ? 2 : 1;
         if (i >= 2) c->flags |= CH_FLAG_MONO;
     }
     audio_stop();
-    audio_replace_project(&p);
+    audio_replace_project(p);
     a->projFile[0] = 0;
     a->rackScroll = 0;
     a->rackPage = 0;

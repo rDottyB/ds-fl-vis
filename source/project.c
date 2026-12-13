@@ -277,11 +277,11 @@ static void rstr(R *r, char *dst, int n)
 }
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-static Project s_tmp;
+// Shared by loads, new projects, MIDI import and export: each runs start to finish on the main loop and none calls another.
+Project project_scratch;
 
-static ProjectResult load_v3(Project *out, const uint8_t *b, uint32_t n)
+static ProjectResult load_v3(Project *t, const uint8_t *b, uint32_t n)
 {
-    Project *t = &s_tmp;
     engine_default_project(t);
     memset(t->notes, 0, sizeof(t->notes));
     t->noteCount = 0;
@@ -491,7 +491,6 @@ static ProjectResult load_v3(Project *out, const uint8_t *b, uint32_t n)
     }
     if (r.bad) return PRJ_ERR_CORRUPT;
     engine_rebuild_cache(t);
-    *out = *t;
     return PRJ_OK;
 }
 

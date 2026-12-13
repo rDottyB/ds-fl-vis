@@ -64,14 +64,15 @@ void history_commit(App *a, int fromKeys)
 
 static void restore(App *a, const Project *to)
 {
-    static Project before;
-    before = a->proj;
+    static Channel before[DSFL_CHANNELS];
+    memcpy(before, a->proj.ch, sizeof(before));
+    int wasN = a->proj.numChannels, thresh = a->proj.clipThresh, post = a->proj.clipPost;
     app_lock();
     a->proj = *to;
     app_unlock();
     for (int ch = 0; ch < DSFL_CHANNELS; ch++) {
-        const Channel *o = &before.ch[ch], *n = &a->proj.ch[ch];
-        int was = ch < before.numChannels, now = ch < a->proj.numChannels;
+        const Channel *o = &before[ch], *n = &a->proj.ch[ch];
+        int was = ch < wasN, now = ch < a->proj.numChannels;
         if (was != now || o->type != n->type || o->kit != n->kit || o->preset != n->preset || strcmp(o->samplePath, n->samplePath) ||
                 o->nSlices != n->nSlices || memcmp(o->slice, n->slice, sizeof(o->slice))) {
             char err[48];
@@ -79,7 +80,7 @@ static void restore(App *a, const Project *to)
             else if (was) audio_channels_shifted(ch);
         }
     }
-    if (a->proj.clipThresh != before.clipThresh || a->proj.clipPost != before.clipPost) audio_update_clipper();
+    if (a->proj.clipThresh != thresh || a->proj.clipPost != post) audio_update_clipper();
     if (a->sel >= a->proj.numChannels) a->sel = a->proj.numChannels - 1;
     if (a->prSel >= a->proj.noteCount) a->prSel = -1;
     pr_clear_marks(a);
@@ -121,14 +122,14 @@ void act_load_autosave(App *a)
 {
     char path[DSFL_PATH_MAX];
     autosave_path(path, sizeof(path));
-    static Project p;
-    ProjectResult r = project_load(&p, path);
+    Project *p = &project_scratch;
+    ProjectResult r = project_load(p, path);
     if (r != PRJ_OK && r != PRJ_LOADED_BACKUP) {
         app_status(a, project_error_str(r));
         return;
     }
     audio_stop();
-    audio_replace_project(&p);
+    audio_replace_project(p);
     act_project_changed(a, "Recovered the autosave");
 }
 
