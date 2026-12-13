@@ -156,6 +156,23 @@ static void make_long(const char *path)
     fclose(f);
 }
 
+static void make_bad(const char *path, int ntr, uint32_t len, const uint8_t *ev, int n)
+{
+    FILE *f = fopen(path, "wb");
+    fwrite("MThd", 1, 4, f);
+    put32(f, 6);
+    fputc(0, f);
+    fputc(1, f);
+    fputc(ntr >> 8, f);
+    fputc(ntr & 255, f);
+    fputc(0, f);
+    fputc(96, f);
+    fwrite("MTrk", 1, 4, f);
+    put32(f, len);
+    fwrite(ev, 1, (size_t)n, f);
+    fclose(f);
+}
+
 static void check_project(const char *label, Project *p, int expectDrums)
 {
     int steps = 0, clips = 0, drums = 0, banks = 0;
@@ -242,6 +259,20 @@ int main(int argc, char **argv)
     printf("  %s\n", msg);
     check_project("long", &p, 0);
     CHECK(p.noteCount > 1024 && strstr(msg, "Imported 64 bars") && !strstr(msg, "limit"), "long: %d notes, %s", p.noteCount, msg);
+
+    printf("broken MIDI files (must stop, not hang or read past the end):\n");
+    static const uint8_t bigMeta[] = { 0, 0xFF, 0x01, 0x8F, 0xFF, 0xFF, 0xFF, 0x78, 'h', 'i', 0, 0xFF, 0x2F, 0 };
+    make_bad("/tmp/bad_test.mid", 1, sizeof(bigMeta), bigMeta, sizeof(bigMeta));
+    CHECK(!midi_import(&p, "/tmp/bad_test.mid", NULL, msg, sizeof(msg)), "5-byte meta length imported");
+    static const uint8_t bigSysex[] = { 0, 0xF0, 0x8F, 0xFF, 0xFF, 0xFF, 0x79, 0, 0xFF, 0x2F, 0 };
+    make_bad("/tmp/bad_test.mid", 1, sizeof(bigSysex), bigSysex, sizeof(bigSysex));
+    CHECK(!midi_import(&p, "/tmp/bad_test.mid", NULL, msg, sizeof(msg)), "5-byte SysEx length imported");
+    static const uint8_t wrapLen[] = { 0, 0xFF, 0x01, 0x83, 0x80, 0x80, 0x80, 0, 0xFF, 0x2F, 0, 0, 0, 0, 0, 0 };
+    make_bad("/tmp/bad_test.mid", 65535, 0xFFFFFFF8u, wrapLen, sizeof(wrapLen));
+    CHECK(!midi_import(&p, "/tmp/bad_test.mid", NULL, msg, sizeof(msg)), "track length near 2^32 imported");
+    static const uint8_t cut[] = { 0, 0xC0, 0, 0, 0x90, 60, 100, 0, 0xFF, 0x51, 3, 7, 0xA1, 0, 0xFF };
+    make_bad("/tmp/bad_test.mid", 3, 4096, cut, sizeof(cut));
+    CHECK(!midi_import(&p, "/tmp/bad_test.mid", NULL, msg, sizeof(msg)), "cut-off track imported");
 
     CHECK(!midi_import(&p, "/etc/hostname", NULL, msg, sizeof(msg)), "a text file imported");
     printf(fails ? "MIDI IMPORT: %d FAILED\n" : "ALL MIDI IMPORT TESTS PASSED\n", fails);

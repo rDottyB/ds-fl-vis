@@ -37,11 +37,12 @@ static uint32_t vlq(const uint8_t *d, uint32_t *i, uint32_t end)
 {
     uint32_t v = 0;
     uint8_t b;
+    int k = 0;
     do {
         if (*i >= end) return v;
         b = d[(*i)++];
         v = (v << 7) | (b & 127);
-    } while (b & 128);
+    } while ((b & 128) && ++k < 4);
     return v;
 }
 
@@ -70,11 +71,11 @@ static void read_track(const uint8_t *d, uint32_t j, uint32_t end, int tr, int *
         if (j >= end) break;
         uint8_t st = d[j];
         if (st == 0xFF) {
-            if (j + 2 > end) break;
+            if (end - j < 2) break;
             uint8_t ty = d[j + 1];
             j += 2;
             uint32_t l = vlq(d, &j, end);
-            if (j + l > end) break;
+            if (l > end - j) break;
             if ((ty == 3 || (ty == 4 && !trName[0])) && l) snprintf(trName, 40, "%.*s", (int)(l < 39 ? l : 39), (const char *)d + j);
             if (ty == 0x51 && l >= 3 && !*tempo) *tempo = (int)(60000000u / (uint32_t)(d[j] << 16 | d[j + 1] << 8 | d[j + 2] | 1));
             j += l;
@@ -82,7 +83,9 @@ static void read_track(const uint8_t *d, uint32_t j, uint32_t end, int tr, int *
         }
         if (st == 0xF0 || st == 0xF7) {
             j++;
-            j += vlq(d, &j, end);
+            uint32_t l = vlq(d, &j, end);
+            if (l > end - j) break;
+            j += l;
             continue;
         }
         if (st & 0x80) {
@@ -91,7 +94,7 @@ static void read_track(const uint8_t *d, uint32_t j, uint32_t end, int tr, int *
         }
         if (!(run & 0x80)) break;
         int typ = run & 0xF0, c = run & 15, two = typ != 0xC0 && typ != 0xD0;
-        if (j + (two ? 2u : 1u) > end) break;
+        if (end - j < (two ? 2u : 1u)) break;
         uint8_t a = d[j] & 127, b = two ? d[j + 1] & 127 : 0;
         j += two ? 2 : 1;
         if (typ == 0xC0) {
@@ -549,15 +552,16 @@ int midi_import(Project *p, const char *path, const char *kitHint, char *msg, in
     s_p = p;
     s_noteFull = 0;
     int tempo = 0;
-    uint32_t i = 8 + (uint32_t)(d[4] << 24 | d[5] << 16 | d[6] << 8 | d[7]);
+    uint32_t fsz = (uint32_t)sz, hl = (uint32_t)d[4] << 24 | d[5] << 16 | d[6] << 8 | d[7];
+    uint32_t i = hl > fsz - 8 ? fsz : 8 + hl;
     char trName[40];
-    for (int t = 0; t < ntr && i + 8 <= (uint32_t)sz; t++) {
+    for (int t = 0; t < ntr && i <= fsz - 8; t++) {
         uint32_t len = (uint32_t)d[i + 4] << 24 | d[i + 5] << 16 | d[i + 6] << 8 | d[i + 7];
-        uint32_t j = i + 8, end = j + len > (uint32_t)sz ? (uint32_t)sz : j + len;
+        uint32_t j = i + 8, end = len > fsz - j ? fsz : j + len;
         int before = s_nPart;
         if (!memcmp(d + i, "MTrk", 4)) read_track(d, j, end, t, &tempo, trName);
         for (int k = before; k < s_nPart; k++) snprintf(s_part[k].name, sizeof(s_part[k].name), "%s", trName);
-        i = j + len;
+        i = end;
     }
     free(d);
     if (!s_nPart) {

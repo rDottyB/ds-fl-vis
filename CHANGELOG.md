@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a broken MIDI file could freeze DS-FL during import.
+
 ## 1.0.0
 
 First public release.
