@@ -77,7 +77,7 @@ int export_wav(const Project *p, const Mixer *live, const char *path, int songMo
     header(h, live->rate, total);
     int ok = fwrite(h, 1, 44, f) == 44;
 
-    Transport t;
+    static Transport t;
     transport_start(&t);
     mixer_start_transport(&s_em);
     const void *owner = mixer_ext_borrow(&s_em);
@@ -182,7 +182,7 @@ uint32_t bounce_render(const Project *p, const Mixer *live, int ch, const int *p
     for (int i = 0; i < npats; i++) {
         s_ep->curPat = (uint8_t)pats[i];
         mixer_stop_all(&s_em);
-        Transport t;
+        static Transport t;
         transport_start(&t);
         mixer_start_transport(&s_em);
         uint32_t skip = len[i], all = 2 * len[i], done = 0;

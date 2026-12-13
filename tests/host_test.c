@@ -156,6 +156,63 @@ static void test_sequencer(void)
     CHECK(engine_pattern_empty(&P, 1) && !engine_pattern_empty(&P, 0));
 }
 
+typedef struct {
+    const Transport *t;
+    uint32_t hash, n;
+} Fired;
+static void fired(Fired *f, int kind, int ch, int a, int b, uint32_t c)
+{
+    uint32_t v[6] = { (uint32_t)kind, f->t->abs, (uint32_t)ch, (uint32_t)a, (uint32_t)b, c };
+    for (int i = 0; i < 6; i++) f->hash = (f->hash ^ v[i]) * 16777619u;
+    f->n++;
+}
+static void f_hit(void *u, int ch, int vel, int semis) { fired(u, 1, ch, vel, semis, 0); }
+static void f_note(void *u, int ch, int vel, int semis, uint32_t off) { fired(u, 2, ch, vel, semis, off); }
+static void f_slide(void *u, int ch, int semis, uint32_t ticks, uint32_t off) { fired(u, 3, ch, semis, (int)ticks, off); }
+
+static Fired run_dense(int song, int ticks)
+{
+    Transport t;
+    Fired f = { &t, 2166136261u, 0 };
+    SeqOut o = { f_hit, f_note, f_slide, &f, NULL, NULL };
+    P.songMode = (uint8_t)song;
+    memset(&t, 0, sizeof(t));
+    transport_start(&t);
+    for (int i = 0; i < ticks; i++) transport_tick(&t, &P, &o);
+    return f;
+}
+
+static void test_dense(void)
+{
+    engine_default_project(&P);
+    P.noteCount = 0;
+    memset(P.clips, 0, sizeof(P.clips));
+    P.numChannels = DSFL_CHANNELS;
+    P.swing = 30;
+    for (int c = 0; c < DSFL_CHANNELS; c++) engine_init_channel(&P.ch[c], c);
+    for (int pt = 0; pt < 8; pt++) {
+        engine_init_pattern(&P.pat[pt], pt);
+        P.pat[pt].lenSteps = 64;
+        for (int c = 12; c < DSFL_CHANNELS; c++)
+            for (int st = 0; st < 64; st++)
+                P.pat[pt].steps[c][st] = (Step){ (uint8_t)((st + c + pt) % 5), (uint8_t)(70 + st), (int8_t)(st % 3) };
+        for (int k = 0; k < 4; k++)
+            for (int i = 0; i < 64; i++) {
+                int step = k * 16 + (pt < 2 ? 0 : pt < 5 ? 8 : pt < 7 ? 12 : 14);
+                Note n = { (uint16_t)(step * DSFL_TICKS_PER_STEP + i % 3 * 8), (uint16_t)(12 + i), (uint8_t)(48 + i % 4 * 4 + pt),
+                    (uint8_t)(60 + i), (uint8_t)(i / 4 % 12), (uint8_t)pt, (uint8_t)(i % 7 ? 0 : NOTE_SLIDE), { 0, 0, 0 } };
+                CHECK(engine_note_add(&P, &n) >= 0);
+            }
+    }
+    for (int tr = 0; tr < 8; tr++)
+        for (int b = 0; b < 12; b += 4) engine_clip_add(&P, tr, b, tr);
+    P.curPat = 2;
+    Fired pat = run_dense(0, 64 * DSFL_TICKS_PER_STEP), song = run_dense(1, 12 * DSFL_TICKS_PER_BAR);
+    printf("  dense: pattern %u fired (%08x), song %u fired (%08x)\n", pat.n, pat.hash, song.n, song.hash);
+    CHECK(pat.n == 768 && pat.hash == 0x8ea91c36);
+    CHECK(song.n == 18423 && song.hash == 0x1c0a1b6a);
+}
+
 static void test_timing(void)
 {
     CHECK(engine_pitch_ratio_q16(0) == 65536);
@@ -599,6 +656,8 @@ int main(void)
 {
     printf("sequencer\n");
     test_sequencer();
+    printf("dense\n");
+    test_dense();
     printf("timing\n");
     test_timing();
     printf("wav\n");

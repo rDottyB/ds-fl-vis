@@ -8,6 +8,9 @@
   take up to 0.5 MB less on DSi. Render backups made by 1.0.0 still unrender.
 - Buttons and the D-pad respond faster: checking whether a key press changed the song (for undo) took about
   20 ms on a DS on every press and repeat, now about 3 ms.
+- Busy songs leave more CPU for sound: the sequencer reads the notes once per step instead of once per playlist
+  track, and a step can hold 128 notes (was 48) before it falls back to a slow scan every tick. A MIDI import
+  with 4-note chords on 16 channels used about 14% of a DS for the sequencer alone, now about 8%.
 
 ## 1.0.0
 

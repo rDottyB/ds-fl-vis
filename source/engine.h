@@ -156,7 +156,7 @@ typedef struct {
     struct {
         uint8_t src, at, key, vel, ch, flags;
         uint16_t len;
-    } ev[48];
+    } ev[128];
 } Transport;
 
 typedef struct {
