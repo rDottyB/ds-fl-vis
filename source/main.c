@@ -181,7 +181,8 @@ static void act_unbounce(App *a, int ch)
     FILE *f = fopen(bp, "rb");
     BounceHdr h;
     if (!f || fread(&h, sizeof(h), 1, f) != 1 || h.magic != BNC_MAGIC || h.version > 2 || h.chSize != sizeof(Channel) ||
-            h.stepSize != sizeof(Step) || h.noteSize != sizeof(Note) || h.pats != DSFL_PATTERNS || h.steps != DSFL_MAX_STEPS) {
+            (h.stepSize != sizeof(Step) && h.stepSize != 4) || h.noteSize != sizeof(Note) || h.pats != DSFL_PATTERNS ||
+            h.steps != DSFL_MAX_STEPS) {
         if (f) fclose(f);
         app_status(a, "Render backup missing or from another version");
         return;
@@ -189,7 +190,14 @@ static void act_unbounce(App *a, int ch)
     static Channel c;
     static Step st[DSFL_PATTERNS][DSFL_MAX_STEPS];
     int ok = fread(&c, sizeof(c), 1, f) == 1;
-    for (int pt = 0; ok && pt < DSFL_PATTERNS; pt++) ok = fread(st[pt], sizeof(Step), DSFL_MAX_STEPS, f) == DSFL_MAX_STEPS;
+    for (int pt = 0; ok && pt < DSFL_PATTERNS; pt++) {
+        uint8_t raw[DSFL_MAX_STEPS * 4];
+        ok = fread(raw, h.stepSize, DSFL_MAX_STEPS, f) == DSFL_MAX_STEPS;
+        for (int s = 0; s < DSFL_MAX_STEPS; s++) {
+            const uint8_t *b = raw + s * h.stepSize;
+            st[pt][s] = (Step){ b[0], b[1], (int8_t)b[2] };
+        }
+    }
     if (!ok) {
         fclose(f);
         app_status(a, "Render backup is damaged");

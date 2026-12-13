@@ -40,7 +40,6 @@ typedef struct {
     uint8_t on;
     uint8_t vel;
     int8_t pitch;
-    uint8_t pad;
 } Step;
 
 typedef struct {

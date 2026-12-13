@@ -4,6 +4,8 @@
 
 - About 760 KB more free memory: opening, importing and exporting now share one spare copy of the song instead
   of keeping eight.
+- Every copy of a song is 16 KB smaller (steps no longer carry an unused byte), so undo and the spare copies
+  take up to 0.5 MB less on DSi. Render backups made by 1.0.0 still unrender.
 
 ## 1.0.0
 
