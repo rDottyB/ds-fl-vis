@@ -44,7 +44,6 @@ typedef struct {
     uint8_t on;
     uint8_t vel;
     int8_t pitch;
-    uint8_t pad;
 } Step;
 
 typedef struct {
@@ -176,7 +175,7 @@ typedef struct {
     struct {
         uint8_t src, at, key, vel, ch, flags;
         uint16_t len;
-    } ev[48];
+    } ev[128];
 } Transport;
 
 typedef struct {

@@ -1,10 +1,11 @@
 #include "export.h"
+#include "project.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static Mixer s_em;
-static Project s_ep;
+static Project *const s_ep = &project_scratch;
 
 static void put16(uint8_t *b, uint16_t v)
 {
@@ -35,10 +36,10 @@ static void header(uint8_t *h, uint32_t rate, uint32_t frames)
 
 int export_wav(const Project *p, const Mixer *live, const char *path, int songMode, ExportProgress cb, void *user, char *err, int errLen)
 {
-    s_ep = *p;
-    s_ep.songMode = (uint8_t)(songMode ? 1 : 0);
-    s_ep.metro = 0;
-    int bars = songMode ? engine_song_bars(&s_ep) : 0;
+    *s_ep = *p;
+    s_ep->songMode = (uint8_t)(songMode ? 1 : 0);
+    s_ep->metro = 0;
+    int bars = songMode ? engine_song_bars(s_ep) : 0;
     if (songMode && bars == 0) {
         snprintf(err, errLen, "Playlist is empty");
         return 0;
@@ -54,11 +55,12 @@ int export_wav(const Project *p, const Mixer *live, const char *path, int songMo
     s_em.slot[MIX_METRO] = keepMetro;
     memcpy(s_em.zone, live->zone, sizeof(s_em.zone));
     memcpy(s_em.zoneCount, live->zoneCount, sizeof(s_em.zoneCount));
-    mixer_set_clipper(&s_em, s_ep.clipThresh, s_ep.clipPost);
+    mixer_set_clipper(&s_em, s_ep->clipThresh, s_ep->clipPost);
     s_em.masterQ8 = live->masterQ8;
 
-    uint64_t tickQ16 = ((uint64_t)live->rate * 60u << 16) / ((uint64_t)engine_clamp_bpm(s_ep.bpm) * 96u);
-    uint32_t ticks = songMode ? (uint32_t)(bars + 2) * DSFL_TICKS_PER_BAR : (uint32_t)s_ep.pat[s_ep.curPat].lenSteps * DSFL_TICKS_PER_STEP;
+    uint64_t tickQ16 = ((uint64_t)live->rate * 60u << 16) / ((uint64_t)engine_clamp_bpm(s_ep->bpm) * 96u);
+    uint32_t ticks =
+            songMode ? (uint32_t)(bars + 2) * DSFL_TICKS_PER_BAR : (uint32_t)s_ep->pat[s_ep->curPat].lenSteps * DSFL_TICKS_PER_STEP;
     uint32_t loopFrames = (uint32_t)((ticks * tickQ16) >> 16);
     uint32_t skip = songMode ? 0 : loopFrames;
     uint32_t total = loopFrames;
@@ -75,7 +77,7 @@ int export_wav(const Project *p, const Mixer *live, const char *path, int songMo
     header(h, live->rate, total);
     int ok = fwrite(h, 1, 44, f) == 44;
 
-    Transport t;
+    static Transport t;
     transport_start(&t);
     mixer_start_transport(&s_em);
     const void *owner = mixer_ext_borrow(&s_em);
@@ -85,7 +87,7 @@ int export_wav(const Project *p, const Mixer *live, const char *path, int songMo
     int lastPct = -1, cancelled = 0;
     while (ok && done < all) {
         uint32_t n = all - done < BLK ? all - done : BLK;
-        mixer_render(&s_em, &s_ep, &t, buf, n);
+        mixer_render(&s_em, s_ep, &t, buf, n);
         if (done + n > skip) {
             uint32_t from = done >= skip ? 0 : skip - done;
             ok = fwrite(buf + from * 2, 4, n - from, f) == n - from;
@@ -135,26 +137,26 @@ uint32_t bounce_render(const Project *p, const Mixer *live, int ch, const int *p
         ExportProgress cb, void *user, char *err, int errLen)
 {
     *out = NULL;
-    s_ep = *p;
-    s_ep.songMode = 0;
-    s_ep.metro = 0;
+    *s_ep = *p;
+    s_ep->songMode = 0;
+    s_ep->metro = 0;
     for (int c = 0; c < DSFL_CHANNELS; c++) {
-        s_ep.ch[c].solo = 0;
-        s_ep.ch[c].mute = (uint8_t)(c != ch);
+        s_ep->ch[c].solo = 0;
+        s_ep->ch[c].mute = (uint8_t)(c != ch);
     }
-    Channel *c = &s_ep.ch[ch];
+    Channel *c = &s_ep->ch[ch];
     c->vol = 127;
     c->pan = 0;
     c->mixTrack = 0;
-    s_ep.mix[0].vol = 100;
-    s_ep.mix[0].mute = 0;
-    s_ep.mix[0].solo = 0;
-    for (int k = 1; k <= DSFL_MIX_INSERTS; k++) s_ep.mix[k].solo = 0;
+    s_ep->mix[0].vol = 100;
+    s_ep->mix[0].mute = 0;
+    s_ep->mix[0].solo = 0;
+    for (int k = 1; k <= DSFL_MIX_INSERTS; k++) s_ep->mix[k].solo = 0;
 
-    uint64_t tickQ16 = ((uint64_t)live->rate * 60u << 16) / ((uint64_t)engine_clamp_bpm(s_ep.bpm) * 96u);
+    uint64_t tickQ16 = ((uint64_t)live->rate * 60u << 16) / ((uint64_t)engine_clamp_bpm(s_ep->bpm) * 96u);
     uint32_t total = 0, len[DSFL_PATTERNS];
     for (int i = 0; i < npats; i++) {
-        len[i] = (uint32_t)(((uint64_t)s_ep.pat[pats[i]].lenSteps * DSFL_TICKS_PER_STEP * tickQ16) >> 16);
+        len[i] = (uint32_t)(((uint64_t)s_ep->pat[pats[i]].lenSteps * DSFL_TICKS_PER_STEP * tickQ16) >> 16);
         segStart[i] = total;
         total += len[i];
     }
@@ -187,15 +189,15 @@ uint32_t bounce_render(const Project *p, const Mixer *live, int ch, const int *p
     uint32_t doneAll = 0;
     int lastPct = -1;
     for (int i = 0; i < npats; i++) {
-        s_ep.curPat = (uint8_t)pats[i];
+        s_ep->curPat = (uint8_t)pats[i];
         mixer_stop_all(&s_em);
-        Transport t;
+        static Transport t;
         transport_start(&t);
         mixer_start_transport(&s_em);
         uint32_t skip = len[i], all = 2 * len[i], done = 0;
         while (done < all) {
             uint32_t n = all - done < BLK ? all - done : BLK;
-            mixer_render(&s_em, &s_ep, &t, buf, n);
+            mixer_render(&s_em, s_ep, &t, buf, n);
             for (uint32_t k = 0; k < n; k++)
                 if (done + k >= skip) o[segStart[i] + done + k - skip] = buf[k * 2 + 1];
             done += n;

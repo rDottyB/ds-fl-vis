@@ -49,12 +49,22 @@ void history_checkpoint(App *a)
     s_pendingOk = 1;
 }
 
+// memcmp here goes byte by byte: about 20 ms for a Project on DS, a word loop about 3 ms. It runs on every key repeat.
+static int same_project(const Project *x, const Project *y)
+{
+    typedef uint32_t __attribute__((may_alias)) Word;
+    const Word *a = (const Word *)x, *b = (const Word *)y;
+    for (size_t i = 0; i < sizeof(Project) / sizeof(Word); i++)
+        if (a[i] != b[i]) return 0;
+    return 1;
+}
+
 void history_commit(App *a, int fromKeys)
 {
     if (!s_pendingOk) return;
     s_pendingOk = 0;
     auto_sync_targets(&s_pending, &a->proj);
-    if (!memcmp(&s_pending, &a->proj, sizeof(Project))) return;
+    if (same_project(&s_pending, &a->proj)) return;
     if (fromKeys && a->frameNo - s_lastKeyPush < 45 && s_undoN) {
         s_lastKeyPush = a->frameNo;
         undo_resync(a);
@@ -68,14 +78,15 @@ void history_commit(App *a, int fromKeys)
 
 static void restore(App *a, const Project *to)
 {
-    static Project before;
-    before = a->proj;
+    static Channel before[DSFL_CHANNELS];
+    memcpy(before, a->proj.ch, sizeof(before));
+    int wasN = a->proj.numChannels, thresh = a->proj.clipThresh, post = a->proj.clipPost;
     app_lock();
     a->proj = *to;
     app_unlock();
     for (int ch = 0; ch < DSFL_CHANNELS; ch++) {
-        const Channel *o = &before.ch[ch], *n = &a->proj.ch[ch];
-        int was = ch < before.numChannels, now = ch < a->proj.numChannels;
+        const Channel *o = &before[ch], *n = &a->proj.ch[ch];
+        int was = ch < wasN, now = ch < a->proj.numChannels;
         if (was != now || o->type != n->type || o->kit != n->kit || o->preset != n->preset || strcmp(o->samplePath, n->samplePath) ||
                 o->nSlices != n->nSlices || memcmp(o->slice, n->slice, sizeof(o->slice))) {
             char err[48];
@@ -83,7 +94,7 @@ static void restore(App *a, const Project *to)
             else if (was) audio_channels_shifted(ch);
         }
     }
-    if (a->proj.clipThresh != before.clipThresh || a->proj.clipPost != before.clipPost) audio_update_clipper();
+    if (a->proj.clipThresh != thresh || a->proj.clipPost != post) audio_update_clipper();
     if (a->sel >= a->proj.numChannels) a->sel = a->proj.numChannels - 1;
     if (a->prSel >= a->proj.noteCount) a->prSel = -1;
     pr_clear_marks(a);
@@ -126,14 +137,14 @@ void act_load_autosave(App *a)
 {
     char path[DSFL_PATH_MAX];
     autosave_path(path, sizeof(path));
-    static Project p;
-    ProjectResult r = project_load(&p, path);
+    Project *p = &project_scratch;
+    ProjectResult r = project_load(p, path);
     if (r != PRJ_OK && r != PRJ_LOADED_BACKUP) {
         app_status(a, project_error_str(r));
         return;
     }
     audio_stop();
-    audio_replace_project(&p);
+    audio_replace_project(p);
     act_project_changed(a, "Recovered the autosave");
     history_mark_unsaved();
 }
@@ -147,7 +158,7 @@ void history_autosave_tick(App *a, int busy)
     if (a->frameNo - a->lastAutosave < 60u * 180) return;
     a->lastAutosave = a->frameNo;
     auto_sync_targets(&s_autoRef, &a->proj);
-    if (!memcmp(&s_autoRef, &a->proj, sizeof(Project))) return;
+    if (same_project(&s_autoRef, &a->proj)) return;
     char path[DSFL_PATH_MAX];
     autosave_path(path, sizeof(path));
     if (project_save(&a->proj, path) == PRJ_OK) {

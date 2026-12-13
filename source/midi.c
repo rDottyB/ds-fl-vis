@@ -183,7 +183,7 @@ int midi_active(const Project *p, uint8_t used[DSFL_CHANNELS])
 {
     memset(used, 0, DSFL_CHANNELS);
     Rec r = { NULL, 0, 0, 0, NULL };
-    Transport t;
+    static Transport t;
     Project *cp;
     record(p, -1, &r, &t, &cp);
     int n = 0;
@@ -207,7 +207,7 @@ uint8_t *midi_export(const Project *src, int pat, uint32_t *len)
 {
     *len = 0;
     Rec r = { NULL, 0, 0, 0, NULL };
-    Transport t;
+    static Transport t;
     Project *p;
     uint32_t total = record(src, pat, &r, &t, &p);
     if (!total) {

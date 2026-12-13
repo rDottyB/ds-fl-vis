@@ -468,26 +468,31 @@ static void play_notes_scan(const Transport *t, const Project *p, int pi, uint32
     }
 }
 
-HOT static void seq_collect(Transport *t, const Project *p, int src, int pi, uint32_t lt0)
+// One pass over the notes for all sources: bit s of want[pat] is set when source s plays that pattern from tick from[s].
+HOT static void seq_collect(Transport *t, const Project *p, const uint8_t *want, const uint32_t *from)
 {
-    uint32_t w1 = (lt0 / DSFL_TICKS_PER_STEP + 1) * DSFL_TICKS_PER_STEP;
+    uint32_t to[DSFL_PL_TRACKS];
+    for (int s = 0; s < DSFL_PL_TRACKS; s++) to[s] = (from[s] / DSFL_TICKS_PER_STEP + 1) * DSFL_TICKS_PER_STEP;
     for (int i = 0; i < p->noteCount; i++) {
         const Note *n = &p->notes[i];
-        if (n->pat != pi || n->ch >= p->numChannels) continue;
+        unsigned m = n->pat < DSFL_PATTERNS ? want[n->pat] : 0;
+        if (!m || n->ch >= p->numChannels) continue;
         uint32_t st = note_fire_tick(p, n);
-        if (st < lt0 || st >= w1) continue;
-        if (t->nEv >= sizeof(t->ev) / sizeof(t->ev[0])) {
-            t->seqFull = 1;
-            return;
+        for (int s = 0; m; s++, m >>= 1) {
+            if (!(m & 1) || st < from[s] || st >= to[s]) continue;
+            if (t->nEv >= sizeof(t->ev) / sizeof(t->ev[0])) {
+                t->seqFull = 1;
+                return;
+            }
+            t->ev[t->nEv].src = (uint8_t)s;
+            t->ev[t->nEv].at = (uint8_t)(st % DSFL_TICKS_PER_STEP);
+            t->ev[t->nEv].key = n->key;
+            t->ev[t->nEv].vel = n->vel;
+            t->ev[t->nEv].ch = n->ch;
+            t->ev[t->nEv].flags = n->flags;
+            t->ev[t->nEv].len = n->len;
+            t->nEv++;
         }
-        t->ev[t->nEv].src = (uint8_t)src;
-        t->ev[t->nEv].at = (uint8_t)(st % DSFL_TICKS_PER_STEP);
-        t->ev[t->nEv].key = n->key;
-        t->ev[t->nEv].vel = n->vel;
-        t->ev[t->nEv].ch = n->ch;
-        t->ev[t->nEv].flags = n->flags;
-        t->ev[t->nEv].len = n->len;
-        t->nEv++;
     }
 }
 
@@ -524,7 +529,10 @@ HOT void transport_tick(Transport *t, const Project *p, const SeqOut *out)
             t->seqOk = 1;
             t->seqSong = 0;
             t->seqPat = p->curPat;
-            seq_collect(t, p, 0, p->curPat, lt);
+            uint8_t want[DSFL_PATTERNS] = { 0 };
+            uint32_t from[DSFL_PL_TRACKS] = { lt };
+            if (p->curPat < DSFL_PATTERNS) want[p->curPat] = 1;
+            seq_collect(t, p, want, from);
         }
         t->pos = lt;
         play_steps(p, p->curPat, lt, out);
@@ -556,6 +564,8 @@ HOT void transport_tick(Transport *t, const Project *p, const SeqOut *out)
             t->seqFull = 0;
             t->seqOk = 1;
             t->seqSong = 1;
+            uint8_t want[DSFL_PATTERNS] = { 0 };
+            uint32_t from[DSFL_PL_TRACKS] = { 0 };
             for (int i = 0; i < DSFL_MAX_CLIPS && bars && t->nSrc < DSFL_PL_TRACKS; i++) {
                 const Clip *c = &p->clips[i];
                 if (!c->used) continue;
@@ -566,8 +576,10 @@ HOT void transport_tick(Transport *t, const Project *p, const SeqOut *out)
                 if (c->flags & CLIP_AUDIO) continue;
                 uint32_t lt = st - (uint32_t)c->bar * DSFL_TICKS_PER_BAR + (uint32_t)c->off * DSFL_TICKS_PER_BAR;
                 uint32_t plen = (uint32_t)p->pat[c->pat].lenSteps * DSFL_TICKS_PER_STEP;
-                seq_collect(t, p, s, c->pat, lt % plen);
+                want[c->pat] |= (uint8_t)(1u << s);
+                from[s] = lt % plen;
             }
+            seq_collect(t, p, want, from);
         }
         for (int s = 0; s < t->nSrc; s++) {
             const Clip *c = &p->clips[t->srcClip[s]];

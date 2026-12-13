@@ -15,4 +15,6 @@ uint32_t project_crc32(const uint8_t *d, uint32_t n);
 uint32_t project_serialize(const Project *p, uint8_t *buf, uint32_t cap);
 ProjectResult project_deserialize(Project *p, const uint8_t *buf, uint32_t n);
 
+extern Project project_scratch;
+
 #endif

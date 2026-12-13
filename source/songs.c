@@ -96,13 +96,13 @@ void act_songs_refresh(void)
     }
     if (f) fclose(f);
     int fixed = 0;
-    static Project tmp;
+    Project *tmp = &project_scratch;
     for (int i = 0; i < mine; i++) {
         if (s_song[i].bpm >= 0) continue;
         char p[DSFL_PATH_MAX];
         song_path(p, sizeof(p), &s_song[i]);
-        ProjectResult r = project_load(&tmp, p);
-        if (r == PRJ_OK || r == PRJ_LOADED_BACKUP) song_fill(&s_song[i], &tmp);
+        ProjectResult r = project_load(tmp, p);
+        if (r == PRJ_OK || r == PRJ_LOADED_BACKUP) song_fill(&s_song[i], tmp);
         else s_song[i].bpm = 0;
         if (!s_song[i].name[0]) {
             int k = 0;
@@ -212,15 +212,15 @@ void act_song_open(App *a, int i)
     if (!si || !storage_ok()) return;
     char path[DSFL_PATH_MAX], msg[64];
     song_path(path, sizeof(path), si);
-    static Project p;
-    ProjectResult r = project_load(&p, path);
+    Project *p = &project_scratch;
+    ProjectResult r = project_load(p, path);
     if (r != PRJ_OK && r != PRJ_LOADED_BACKUP) {
         app_status(a, project_error_str(r));
         return;
     }
     audio_preview_stop();
     audio_stop();
-    audio_replace_project(&p);
+    audio_replace_project(p);
     snprintf(a->projFile, sizeof(a->projFile), "%s", si->file);
     s_song[i].order = ++s_order;
     write_song_index();
@@ -271,14 +271,14 @@ void act_midi_import(App *a, int i)
     app_status(a, "Importing MIDI...");
     ui_draw(a);
     ui_present(1, 1);
-    static Project p;
-    if (!midi_import(&p, path, kit, msg, sizeof(msg))) {
+    Project *p = &project_scratch;
+    if (!midi_import(p, path, kit, msg, sizeof(msg))) {
         app_status(a, msg);
         return;
     }
     audio_preview_stop();
     audio_stop();
-    audio_replace_project(&p);
+    audio_replace_project(p);
     a->projFile[0] = 0;
     size_t l = strlen(msg);
     snprintf(msg + l, sizeof(msg) - l, " - Save keeps it");
