@@ -50,6 +50,8 @@ Fixed:
 - Recorded and hand-drawn automation keeps only the points it needs (the peaks and corners), so lanes
   look clean and dots only show on the lane you've selected.
 - Syrum's keyboard played softer than the same notes in the song. It now plays in the same velocity range.
+- A sample placed on the playlist kept playing past the end of its clip, so cutting it did nothing to the sound.
+  It now stops where the clip ends, with a short fade so there's no click (thanks neptunekiddd).
 - Picking up a clip you'd cut on the playlist and placing it somewhere else now places the cut piece,
   not the whole pattern.
 - The scrollbar on the right of the piano roll can be dragged, or tapped to jump up and down the keys

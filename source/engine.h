@@ -183,7 +183,7 @@ typedef struct {
     void (*noteOn)(void *user, int ch, int vel, int semis, uint32_t offAbs);
     void (*slide)(void *user, int ch, int semis, uint32_t ticks, uint32_t offAbs);
     void *user;
-    void (*audio)(void *user, int ch, uint32_t offsetTicks);
+    void (*audio)(void *user, int ch, uint32_t offsetTicks, uint32_t offAbs);
     void (*beat)(void *user, int accent);
 } SeqOut;
 

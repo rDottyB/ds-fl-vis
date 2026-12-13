@@ -672,6 +672,37 @@ static void test_drive_and_duck(void)
     free(buf);
 }
 
+static void test_cut_audio_clip(void)
+{
+    Transport t;
+    setup_linear();
+    for (int i = 0; i < RATE * 2; i++) s_tone[i] = (int16_t)(16000 * sin(2 * M_PI * 220.0 * i / RATE));
+    mixer_set_sample(&M, 0, s_tone, RATE * 2, RATE);
+    P.ch[0].type = CH_SAMPLER;
+    memset(P.clips, 0, sizeof(P.clips));
+    int ci = engine_clip_add_audio(&P, 0, 0, 0, 4);
+    CHECK(ci >= 0);
+    CHECK(engine_clip_split(&P, ci, 1) >= 0);
+    engine_clip_remove(&P, engine_clip_at(&P, 0, 1));
+    engine_pattern_clear(&P, 5);
+    CHECK(engine_clip_add(&P, 1, 3, 5) >= 0);
+    P.songMode = 1;
+    transport_start(&t);
+    mixer_start_transport(&M);
+    uint32_t len = (uint32_t)(SP_STEP * 32);
+    int16_t *buf = malloc(len * 4);
+    mixer_render(&M, &P, &t, buf, len);
+    int lastLoud = 0;
+    for (uint32_t i = 0; i < len; i++)
+        if (abs(buf[i * 2]) > 300) lastLoud = (int)i;
+    double endSteps = lastLoud / SP_STEP;
+    printf("  audio clip cut to 1 bar (sample is ~1.2 bars) -> sound ends at %.2f steps\n", endSteps);
+    CHECK(endSteps > 15.0 && endSteps < 16.15);
+    P.songMode = 0;
+    memset(P.clips, 0, sizeof(P.clips));
+    free(buf);
+}
+
 int main(void)
 {
     printf("timing\n");
@@ -692,6 +723,8 @@ int main(void)
     test_bounce();
     printf("drive/duck\n");
     test_drive_and_duck();
+    printf("cut audio clip\n");
+    test_cut_audio_clip();
     printf(fails ? "\n%d FAILURES\n" : "\nALL MIXER TESTS PASSED\n", fails);
     return fails != 0;
 }

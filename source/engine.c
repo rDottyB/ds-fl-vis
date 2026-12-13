@@ -588,8 +588,9 @@ HOT void transport_tick(Transport *t, const Project *p, const SeqOut *out)
             uint32_t offT = (uint32_t)c->off * DSFL_TICKS_PER_BAR;
             if (c->flags & CLIP_AUDIO) {
                 int resume = t->abs == 0 || jumped;
-                if ((lt == 0 || resume) && c->pat < p->numChannels && engine_channel_audible(p, c->pat) && out->audio)
-                    out->audio(out->user, c->pat, lt + offT);
+                uint32_t endT = (uint32_t)engine_clip_bars(p, c) * DSFL_TICKS_PER_BAR;
+                if ((lt == 0 || resume) && lt < endT && c->pat < p->numChannels && engine_channel_audible(p, c->pat) && out->audio)
+                    out->audio(out->user, c->pat, lt + offT, t->abs + (endT - lt));
                 continue;
             }
             uint32_t plen = (uint32_t)p->pat[c->pat].lenSteps * DSFL_TICKS_PER_STEP;

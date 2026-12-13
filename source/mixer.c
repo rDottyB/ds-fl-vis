@@ -692,11 +692,11 @@ static void ev_beat(void *u, int accent)
     start_voice(m, m->proj, MIX_METRO, vel[l][accent], accent ? 7 : 0, 0, 1, 0);
 }
 
-static void ev_audio(void *u, int ch, uint32_t offsetTicks)
+static void ev_audio(void *u, int ch, uint32_t offsetTicks, uint32_t offAbs)
 {
     Mixer *m = (Mixer *)u;
     if (m->proj->ch[ch].type != CH_SAMPLER) return;
-    Voice *v = start_voice(m, m->proj, ch, 100, 0, 0, 1, 0);
+    Voice *v = start_voice(m, m->proj, ch, 100, 0, offAbs, 1, 0);
     if (!v || !offsetTicks) return;
     uint64_t outSamples = ((uint64_t)offsetTicks * m->tickLenQ16) >> 16;
     uint64_t src = (outSamples * v->inc) >> 16;
