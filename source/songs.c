@@ -5,6 +5,7 @@
 #include <strings.h>
 
 #include "audio_ds.h"
+#include "history.h"
 #include "midi_import.h"
 #include "project.h"
 #include "storage.h"
@@ -169,6 +170,7 @@ void act_song_save(App *a, int asNew)
         return;
     }
     snprintf(a->projFile, sizeof(a->projFile), "%s", file);
+    history_mark_saved(a);
     int k = -1;
     for (int i = 0; i < s_songN; i++)
         if (!strcmp(s_song[i].file, file)) k = i;
@@ -281,4 +283,5 @@ void act_midi_import(App *a, int i)
     size_t l = strlen(msg);
     snprintf(msg + l, sizeof(msg) - l, " - Save keeps it");
     act_project_changed(a, msg);
+    history_mark_unsaved();
 }

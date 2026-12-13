@@ -1271,7 +1271,7 @@ void ui_input(App *a, Input *in)
         return;
     }
     if (a->fileOpen) {
-        if ((in->down & KEY_B) && !(a->menuTab == 0 && a->fileTpl)) {
+        if ((in->down & KEY_B) && !(a->menuTab == 0 && (a->fileTpl || a->fileConfirm))) {
             a->fileOpen = 0;
             ui_mark_all(a);
             return;

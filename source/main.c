@@ -1099,7 +1099,7 @@ int main(int argc, char **argv)
             else syrum_edit_frame(a, &in);
             poll_audio(a, frame);
             autorec_tick(a);
-            history_autosave_tick(a, in.touching);
+            history_autosave_tick(a, in.touching || in.down);
             if (!syrum_edit_active()) {
                 int drawn = ui_draw(a);
                 ui_present(drawn & 1, drawn & 2);
@@ -1157,7 +1157,7 @@ int main(int argc, char **argv)
         tut_tick(a);
         autorec_tick(a);
         poll_audio(a, frame);
-        history_autosave_tick(a, in.touching);
+        history_autosave_tick(a, in.touching || in.down);
         if (a->statusTimer > 0 && --a->statusTimer == 0) a->dirtyBar = 1;
 
         int drawn = ui_draw(a);

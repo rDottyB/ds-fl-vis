@@ -5,6 +5,7 @@
 #include "views.h"
 #include "storage.h"
 #include "audio_ds.h"
+#include "history.h"
 #include "ui.h"
 #include "skin.h"
 
@@ -14,6 +15,7 @@
 #define BTN_Y 152
 
 enum { TAB_FILE = 0, TAB_LOOK, TAB_SET, TAB_HELP, TABS };
+enum { CF_NONE = 0, CF_DELETE, CF_OPEN, CF_RECOVER, CF_NEW };
 static const char *k_tabs[TABS] = { "File", "Look", "Settings", "Help" };
 
 static void tabbar(App *a, Surf *s)
@@ -40,6 +42,55 @@ static void file_clamp(App *a)
     if (a->fileSel >= a->fileScroll + ROWS) a->fileScroll = a->fileSel - ROWS + 1;
     if (a->fileScroll > maxS) a->fileScroll = maxS;
     if (a->fileScroll < 0) a->fileScroll = 0;
+}
+
+static const char *new_verb(App *a) { return a->tplSel == 1 ? "Start" : a->tplSel >= 3 ? "Import" : "Create"; }
+
+static void draw_confirm(App *a, Surf *s)
+{
+    static const char *verb[] = { "", "Delete", "Open", "Recover", "" };
+    const SongInfo *si = act_song(a->fileSel);
+    char t[48];
+    gfx_fill(s, 0, BTN_Y - 2, GW, 22, HEXC(0x3A2A2A));
+    if (a->fileConfirm == CF_DELETE) snprintf(t, sizeof(t), "Delete \"%s\"?", si ? si->name : "");
+    else snprintf(t, sizeof(t), "Changes aren't saved");
+    gfx_text_fit(s, F_SMALL, 6, BTN_Y + 2, 120, t, C_TEXT);
+    ui_button(s, 130, BTN_Y, 58, 16, "Keep it", 0);
+    ui_button(s, 192, BTN_Y, 60, 16, a->fileConfirm == CF_NEW ? new_verb(a) : verb[a->fileConfirm], 1);
+}
+
+static void file_do(App *a, int what)
+{
+    a->fileConfirm = CF_NONE;
+    if (what == CF_DELETE) {
+        act_song_delete(a, a->fileSel);
+        file_clamp(a);
+        return;
+    }
+    a->fileOpen = 0;
+    a->fileTpl = 0;
+    if (what == CF_OPEN) act_song_open(a, a->fileSel);
+    else if (what == CF_RECOVER) act_load_autosave(a);
+    else if (a->tplSel == 0) act_new_project(a);
+    else if (a->tplSel == 1) tut_start(a);
+    else if (a->tplSel == 2) act_new_empty(a);
+    else act_midi_import(a, a->tplSel - 3);
+}
+
+static void file_ask(App *a, int what)
+{
+    if (what == CF_DELETE || history_unsaved(a)) a->fileConfirm = what;
+    else file_do(a, what);
+    ui_mark_all(a);
+}
+
+static int confirm_touch(App *a, int x)
+{
+    if (!a->fileConfirm) return 0;
+    if (x >= 192) file_do(a, a->fileConfirm);
+    else if (x >= 130) a->fileConfirm = CF_NONE;
+    ui_mark_all(a);
+    return 1;
 }
 
 static void draw_file(App *a, Surf *s)
@@ -75,12 +126,8 @@ static void draw_file(App *a, Surf *s)
     ui_scrollbar(s, GW - 5, ROW_Y0, 4, ROWS * ROW_H, a->fileScroll, ROWS, n);
 
     const SongInfo *si = act_song(a->fileSel);
-    if (a->fileConfirm && si) {
-        gfx_fill(s, 0, BTN_Y - 2, GW, 22, HEXC(0x3A2A2A));
-        snprintf(t, sizeof(t), "Delete \"%s\"?", si->name);
-        gfx_text_fit(s, F_SMALL, 6, BTN_Y + 2, 120, t, C_TEXT);
-        ui_button(s, 130, BTN_Y, 58, 16, "Keep it", 0);
-        ui_button(s, 192, BTN_Y, 60, 16, "Delete", 1);
+    if (a->fileConfirm) {
+        draw_confirm(a, s);
         return;
     }
     static const char *lb[5] = { "Open", "Save new", "New...", "Delete", "Recover" };
@@ -121,8 +168,7 @@ static void touch_file(App *a, int x, int y)
         if (i >= n) return;
         a->fileConfirm = 0;
         if (i == a->fileSel && a->frameNo - a->fileTapAt < 30) {
-            a->fileOpen = 0;
-            act_song_open(a, i);
+            file_ask(a, CF_OPEN);
             return;
         }
         a->fileSel = i;
@@ -130,24 +176,13 @@ static void touch_file(App *a, int x, int y)
         a->dirtyBot = 1;
         return;
     }
-    if (y < BTN_Y || y >= BTN_Y + 18) return;
+    if (y < BTN_Y || y >= BTN_Y + 18 || confirm_touch(a, x)) return;
     const SongInfo *si = act_song(a->fileSel);
-    if (a->fileConfirm) {
-        if (x >= 192 && si) {
-            a->fileConfirm = 0;
-            act_song_delete(a, a->fileSel);
-            file_clamp(a);
-        } else if (x >= 130) a->fileConfirm = 0;
-        ui_mark_all(a);
-        return;
-    }
     int k = -1;
     for (int j = 0; j < 5; j++)
         if (x >= k_fbx[j] && x < k_fbx[j] + k_fbw[j]) k = j;
-    if (k == 0 && si) {
-        a->fileOpen = 0;
-        act_song_open(a, a->fileSel);
-    } else if (k == 1) {
+    if (k == 0 && si) file_ask(a, CF_OPEN);
+    else if (k == 1) {
         act_song_save(a, 1);
         a->fileSel = act_song_current(a);
         a->fileScroll = 0;
@@ -157,12 +192,10 @@ static void touch_file(App *a, int x, int y)
         a->tplSel = 0;
         a->tplScroll = 0;
         act_midi_count(1);
-    } else if (k == 3 && si) a->fileConfirm = 1;
+    } else if (k == 3 && si) file_ask(a, CF_DELETE);
     else if (k == 4) {
-        if (act_has_autosave()) {
-            a->fileOpen = 0;
-            act_load_autosave(a);
-        } else app_status(a, "No autosave yet");
+        if (act_has_autosave()) file_ask(a, CF_RECOVER);
+        else app_status(a, "No autosave yet");
     }
     ui_mark_all(a);
 }
@@ -232,8 +265,12 @@ static void draw_new(App *a, Surf *s)
         }
     }
     if (n > NEW_ROWS) ui_scrollbar(s, GW - 4, ROW_Y0, 3, NEW_ROWS * ROW_H, a->tplScroll, NEW_ROWS, n);
+    if (a->fileConfirm) {
+        draw_confirm(a, s);
+        return;
+    }
     ui_button(s, 4, BTN_Y, 60, 16, "Back", 0);
-    ui_button(s, 154, BTN_Y, 98, 16, a->tplSel == 1 ? "Start" : a->tplSel >= 3 ? "Import" : "Create", 1);
+    ui_button(s, 154, BTN_Y, 98, 16, new_verb(a), 1);
 }
 
 static void touch_new(App *a, int x, int y)
@@ -242,24 +279,18 @@ static void touch_new(App *a, int x, int y)
         int i = a->tplScroll + (y - ROW_Y0) / ROW_H;
         if (i < new_count()) {
             a->tplSel = i;
+            a->fileConfirm = CF_NONE;
             a->dirtyBot = 1;
         }
         return;
     }
-    if (y < BTN_Y || y >= BTN_Y + 18) return;
+    if (y < BTN_Y || y >= BTN_Y + 18 || confirm_touch(a, x)) return;
     if (x < 65) {
         a->fileTpl = 0;
         ui_mark_all(a);
         return;
     }
-    if (x < 153) return;
-    a->fileOpen = 0;
-    a->fileTpl = 0;
-    if (a->tplSel == 0) act_new_project(a);
-    else if (a->tplSel == 1) tut_start(a);
-    else if (a->tplSel == 2) act_new_empty(a);
-    else act_midi_import(a, a->tplSel - 3);
-    ui_mark_all(a);
+    if (x >= 153) file_ask(a, CF_NEW);
 }
 
 #define SET_Y0 19
@@ -454,10 +485,15 @@ void menu_keys(App *a, Input *in)
         help_keys(a, in);
         return;
     }
+    if (a->menuTab == TAB_FILE && a->fileConfirm && (in->down & (KEY_A | KEY_B))) {
+        confirm_touch(a, (in->down & KEY_A) ? 200 : 140);
+        return;
+    }
     if (a->menuTab == TAB_FILE && a->fileTpl) {
         if (in->rep & (KEY_UP | KEY_DOWN)) {
             int n = new_count();
             a->tplSel = (a->tplSel + ((in->rep & KEY_UP) ? n - 1 : 1)) % n;
+            a->fileConfirm = CF_NONE;
             new_clamp(a);
             a->dirtyBot = 1;
         }
@@ -483,9 +519,8 @@ void menu_keys(App *a, Input *in)
             file_clamp(a);
             a->dirtyBot = 1;
         }
-        if (n && (in->down & KEY_A) && !a->fileConfirm) {
-            a->fileOpen = 0;
-            act_song_open(a, a->fileSel);
+        if (n && (in->down & KEY_A)) {
+            file_ask(a, CF_OPEN);
             return;
         }
     }

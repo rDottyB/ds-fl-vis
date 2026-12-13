@@ -732,6 +732,8 @@ int main(void)
     for (int k = 0; k < 16; k++) press(O + 1486 + k * 2, KEY_DOWN);
     shot(O + 1520, "40b_song_list_starters");
     press(O + 1524, KEY_A);
+    shot(O + 1527, "40c_open_unsaved");
+    press(O + 1530, KEY_A);
     shot(O + 1540, "41_template_open");
     tap(O + 1545, 0, DOCK(0), 182);
     press(O + 1550, KEY_START);
@@ -875,6 +877,8 @@ int main(void)
     shot(O + 3410, "87_new_with_midi");
     tap(O + 3414, 0, 100, 34 + 3 * 14 + 7);
     tap(O + 3418, 0, 200, 159);
+    shot(O + 3422, "87b_import_unsaved");
+    tap(O + 3426, 0, 220, 159);
     shot(O + 3440, "88_midi_imported");
     tap(O + 3444, 0, DOCK(0), 182);
     press(O + 3448, KEY_START);
@@ -963,7 +967,12 @@ int main(void)
     shot(O + 4306, "s25_piano_scroll_tap");
     drag(O + 4310, 252, 150, 20, 10);
     shot(O + 4324, "s26_piano_scroll_drag");
-    stopAt = O + 4330;
+    press(O + 4334, KEY_L | KEY_SELECT);
+    press(O + 4340, KEY_A);
+    shot(O + 4346, "s27_open_unsaved");
+    press(O + 4350, KEY_B);
+    shot(O + 4356, "s28_open_kept");
+    stopAt = O + 4362;
     if (getenv("FUZZ")) {
         s_fz = strtoull(getenv("FUZZ"), NULL, 10) * 2654435761ULL + 1;
         long n = getenv("FUZZ_FRAMES") ? atol(getenv("FUZZ_FRAMES")) : 20000;

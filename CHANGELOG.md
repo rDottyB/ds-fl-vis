@@ -71,6 +71,11 @@ Fixed:
 - Exporting an untitled song names the folder "Beat 1" (like Save does) instead of "My beat".
 - Deleting the Syrum channel removes its automation lanes.
 - Short track names with a number keep the number ("Lo 15" instead of "Loo 1").
+- Open, New, MIDI import and Recover replaced your song without asking. If it has changes you haven't
+  saved, they now ask first: A or the button goes ahead, B or Keep it stays on your song (thanks thenetlogs).
+- Autosave never ran while a song was playing. Now it does, after 2 seconds without a tap or a button
+  press, and the music keeps playing (thanks thenetlogs).
+- A broken MIDI file could freeze DS-FL during import (thanks thenetlogs).
 - The README has a section for the white screen some DSi owners get at start, and a table of where
   DS-FL runs.
 
