@@ -78,6 +78,7 @@ Fixed:
 - Autosave never ran while a song was playing. Now it does, after 2 seconds without a tap or a button
   press, and the music keeps playing (thanks thenetlogs).
 - A broken MIDI file could freeze DS-FL during import (thanks thenetlogs).
+- The 3DS HOME Menu chime played as beeps. The banner sound is stereo now, as the 3DS expects (thanks Peter0x44).
 - The README has a section for the white screen some DSi owners get at start, and a table of where
   DS-FL runs.
 
