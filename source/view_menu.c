@@ -375,7 +375,7 @@ static void touch_settings(App *a, int x, int y)
     a->dirtyBot = 1;
 }
 
-#define LK_THEME_Y 29
+#define LK_THEME_Y 28
 #define LK_VIS_Y 52
 #define LK_ROLE_Y 84
 #define LK_GRID_Y 110
@@ -386,10 +386,10 @@ static Col raw(uint32_t h) { return (Col)(HEXC(h) & 0x7FFF); }
 
 static void draw_look(App *a, Surf *s)
 {
-    static const char *tn[SKIN_COUNT] = { "Classic", "Dark", "GameBoy", "Candy", "Mine" };
+    static const char *tn[SKIN_COUNT] = { "Classic", "Dark", "GameBoy", "Candy", "Mine", "Vapor", "Sunset", "Ocean", "Matrix", "Cherry" };
     static const char *vis[3] = { "Off", "Spectrum", "Wave" };
     gfx_text(s, F_SMALL, 6, 17, "THEME", C_TEXT_DIM);
-    for (int i = 0; i < SKIN_COUNT; i++) ui_button(s, 4 + i * 50, LK_THEME_Y, 48, 16, tn[i], a->setSkin == i);
+    for (int i = 0; i < SKIN_COUNT; i++) ui_button(s, 4 + i % 5 * 50, LK_THEME_Y + i / 5 * 12, 48, 11, tn[i], a->setSkin == i);
     gfx_text(s, F_SMALL, 6, LK_VIS_Y + 1, "VISUALIZER", C_TEXT_DIM);
     for (int i = 0; i < 3; i++) ui_button(s, 96 + i * 52, LK_VIS_Y, 50, 16, vis[i], a->setVis == i);
     gfx_text(s, F_SMALL, 6, 71, "MY THEME", C_TEXT_DIM);
@@ -409,8 +409,8 @@ static void draw_look(App *a, Surf *s)
 
 static void touch_look(App *a, int x, int y)
 {
-    if (y >= LK_THEME_Y && y < LK_THEME_Y + 15 && x >= 4) {
-        int i = (x - 4) / 50;
+    if (y >= LK_THEME_Y && y < LK_THEME_Y + 23 && x >= 4 && x < 254) {
+        int i = (y - LK_THEME_Y) / 12 * 5 + (x - 4) / 50;
         if (i < SKIN_COUNT) act_set_skin(a, i);
     } else if (y >= LK_VIS_Y && y < LK_VIS_Y + 15 && x >= 96) {
         int i = (x - 96) / 52;
