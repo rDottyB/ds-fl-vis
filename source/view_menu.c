@@ -387,11 +387,11 @@ static Col raw(uint32_t h) { return (Col)(HEXC(h) & 0x7FFF); }
 static void draw_look(App *a, Surf *s)
 {
     static const char *tn[SKIN_COUNT] = { "Classic", "Dark", "GameBoy", "Candy", "Mine", "Vapor", "Sunset", "Ocean", "Matrix", "Cherry" };
-    static const char *vis[3] = { "Off", "Spectrum", "Wave" };
+    static const char *vis[5] = { "Off", "Spec", "Wave", "Mirror", "Scroll" };
     gfx_text(s, F_SMALL, 6, 17, "THEME", C_TEXT_DIM);
     for (int i = 0; i < SKIN_COUNT; i++) ui_button(s, 4 + i % 5 * 50, LK_THEME_Y + i / 5 * 12, 48, 11, tn[i], a->setSkin == i);
     gfx_text(s, F_SMALL, 6, LK_VIS_Y + 1, "VISUALIZER", C_TEXT_DIM);
-    for (int i = 0; i < 3; i++) ui_button(s, 96 + i * 52, LK_VIS_Y, 50, 16, vis[i], a->setVis == i);
+    for (int i = 0; i < 5; i++) ui_button(s, 84 + i * 34, LK_VIS_Y, 33, 16, vis[i], a->setVis == i);
     gfx_text(s, F_SMALL, 6, 71, "MY THEME", C_TEXT_DIM);
     gfx_text_r(s, F_SMALL, 250, 71, "tap a part, then a colour", C_TEXT_DIM);
     for (int r = 0; r < ROLE_COUNT; r++) {
@@ -412,9 +412,9 @@ static void touch_look(App *a, int x, int y)
     if (y >= LK_THEME_Y && y < LK_THEME_Y + 23 && x >= 4 && x < 254) {
         int i = (y - LK_THEME_Y) / 12 * 5 + (x - 4) / 50;
         if (i < SKIN_COUNT) act_set_skin(a, i);
-    } else if (y >= LK_VIS_Y && y < LK_VIS_Y + 15 && x >= 96) {
-        int i = (x - 96) / 52;
-        if (i < 3) act_set_vis(a, i);
+    } else if (y >= LK_VIS_Y && y < LK_VIS_Y + 15 && x >= 84) {
+        int i = (x - 84) / 34;
+        if (i < 5) act_set_vis(a, i);
     } else if (y >= LK_ROLE_Y && y < LK_ROLE_Y + 22 && x >= 4) {
         int r = (x - 4) / 42;
         if (r < ROLE_COUNT) a->lookRole = r;

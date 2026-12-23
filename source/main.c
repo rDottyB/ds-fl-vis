@@ -808,8 +808,8 @@ void act_set_skin(App *a, int id)
 
 void act_set_vis(App *a, int mode)
 {
-    static const char *n[3] = { "Visualizer off", "Visualizer: spectrum", "Visualizer: waveform" };
-    a->setVis = mode < 0 || mode > 2 ? 0 : mode;
+    static const char *n[5] = { "Visualizer off", "Visualizer: spectrum", "Visualizer: waveform", "Visualizer: mirror", "Visualizer: scroll" };
+    a->setVis = mode < 0 || mode > 4 ? 0 : mode;
     audio_scope_enable(a->setVis != 0);
     act_save_settings(a);
     app_status(a, n[a->setVis]);
@@ -1119,7 +1119,7 @@ int main(int argc, char **argv)
         int L = (in.held & KEY_L) != 0;
         if ((in.down & KEY_START) && (in.held & KEY_R)) {
             in.down &= ~KEY_START;
-            act_set_vis(a, (a->setVis + 1) % 3);
+            act_set_vis(a, (a->setVis + 1) % 5);
         }
         if (in.down & KEY_START) {
             if (L) do_save(a);

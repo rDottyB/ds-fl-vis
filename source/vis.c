@@ -64,7 +64,7 @@ static int log2q8(uint32_t v)
     return n * 256 + (int)f;
 }
 
-static void spectrum(Surf *s, int x, int y, int w, int h)
+static void spectrum(Surf *s, int x, int y, int w, int h, int mirror)
 {
     static int16_t smp[N];
     static int32_t re[N], im[N];
@@ -93,6 +93,11 @@ static void spectrum(Surf *s, int x, int y, int w, int h)
         } else if (s_peakHold[b]) s_peakHold[b]--;
         else s_peak[b] -= 16;
         int bh = s_bar[b] / 16, bx = x + b * bw + 1;
+        if (mirror) {
+            Col c = bh * 16 / h > 13 ? C_REC : bh * 16 / h > 9 ? C_ACCENT : C_GREEN;
+            gfx_fill(s, bx, y + (h - bh) / 2, bw - 1, bh ? bh : 1, c);
+            continue;
+        }
         for (int sy = 0; sy + segH <= bh; sy += segH) {
             int t = sy * 16 / h;
             Col c = t > 13 ? C_REC : t > 9 ? C_ACCENT : C_GREEN;
@@ -123,19 +128,37 @@ static void waveform(Surf *s, int x, int y, int w, int h)
     }
 }
 
+/* one column per frame: the loudest sample, newest on the right */
+static void strip_scroll(Surf *s, int x, int y, int w, int h)
+{
+    static int16_t smp[N];
+    static uint8_t hist[256];
+    static int head;
+    audio_scope(smp, N);
+    int pk = 0;
+    for (int i = 0; i < N; i++)
+        if (abs(smp[i]) > pk) pk = abs(smp[i]);
+    hist[head++ & 255] = (uint8_t)(pk > 32767 ? 255 : pk >> 7);
+    for (int i = 0; i < w && i < 256; i++) {
+        int bh = hist[(head - 1 - i) & 255] * h / 256;
+        gfx_fill(s, x + w - 1 - i, y + (h - bh) / 2, 1, bh ? bh : 1, C_ACCENT);
+    }
+}
+
 void vis_strip(App *a, Surf *s, int x, int y, int w, int h)
 {
     if (!s_ready) vis_init();
     gfx_fill(s, x, y, w, h, HEXC(0x1B2125));
     if (a->setVis == 2) waveform(s, x, y, w, h);
-    else spectrum(s, x, y, w, h);
+    else if (a->setVis == 4) strip_scroll(s, x, y, w, h);
+    else spectrum(s, x, y, w, h, a->setVis == 3);
 }
 
 /* Full top screen visualizers: R+Up+START toggles, L / R cycles */
 #define HW 128
 #define HH 96
-enum { V_SPEC, V_GRAM, V_SCOPE, V_VECTOR, V_TRANCE, V_WARP, V_FIRE, V_PLASMA, V_SYNTH, V_MANDALA, V_COUNT };
-static const char *const k_name[V_COUNT] = { "Spectrum", "Spectrogram", "Oscilloscope", "Vector", "Psytrance", "Warp", "Fire", "Plasma", "Synthwave", "Mandala" };
+enum { V_SPEC, V_GRAM, V_SCOPE, V_VECTOR, V_TRANCE, V_WARP, V_FIRE, V_PLASMA, V_SYNTH, V_MANDALA, V_MIRROR, V_SCROLL, V_COUNT };
+static const char *const k_name[V_COUNT] = { "Spectrum", "Spectrogram", "Oscilloscope", "Vector", "Psytrance", "Warp", "Fire", "Plasma", "Synthwave", "Mandala", "Mirror", "Scroll" };
 static int s_on, s_mode, s_tap, s_label, s_t, s_bass, s_c, s_freeze;
 static Col s_hue[256];
 static uint8_t s_buf[HH][HW], s_ang[HH][HW], s_dep[HH][HW];
@@ -322,6 +345,32 @@ void vis_full(App *a, Surf *s)
                 int ring = abs(((rad * 12 + petal - s_t * 3) & 255) - 128);
                 px2(s, x, y, shade(s_hue[(rad * 4 + petal / 2 + s_c) & 255], clamp((ring + band - 110) / 10, 0, 16)));
             }
+    } else if (s_mode == V_MIRROR) {
+        gfx_fill(s, 0, 0, GW, GH, HEXC(0x05060A));
+        for (int b = 0; b < 32; b++) {
+            int h = lv[b * 3] * (GH / 2) / 256;
+            for (int y = 0; y <= h; y += 4) {
+                Col c = s_hue[(b * 6 + y + s_c) & 255];
+                gfx_fill(s, b * 8, GH / 2 - y - 3, 7, 3, c);
+                gfx_fill(s, b * 8, GH / 2 + y, 7, 3, c);
+            }
+        }
+    } else if (s_mode == V_SCROLL) {
+        static uint8_t hist[GW];
+        if (!s_freeze) { /* two new columns a frame, newest on the right */
+            memmove(hist, hist + 2, GW - 2);
+            for (int h = 0; h < 2; h++) {
+                int pk = 0;
+                for (int i = h * N / 2; i < (h + 1) * N / 2; i++)
+                    if (abs(smp[i]) > pk) pk = abs(smp[i]);
+                hist[GW - 2 + h] = (uint8_t)clamp(pk >> 8, 0, 127);
+            }
+        }
+        gfx_fill(s, 0, 0, GW, GH, HEXC(0x05060A));
+        for (int x = 0; x < GW; x++) {
+            int h = hist[x] * (GH / 2 - 2) / 128;
+            gfx_fill(s, x, GH / 2 - h, 1, h * 2 + 1, s_hue[(x + s_c) & 255]);
+        }
     } else {
         for (int x = 0; !s_freeze && x < HW; x++) s_buf[HH - 1][x] = (uint8_t)clamp(lv[x * 48 / HW] + rand() % 120 - 40, 0, 255);
         for (int y = 0; !s_freeze && y < HH - 1; y++)
