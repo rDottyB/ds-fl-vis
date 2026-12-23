@@ -134,8 +134,8 @@ void vis_strip(App *a, Surf *s, int x, int y, int w, int h)
 /* Full top screen visualizers: R+Up+START toggles, L / R cycles */
 #define HW 128
 #define HH 96
-enum { V_SPEC, V_GRAM, V_SCOPE, V_VECTOR, V_TRANCE, V_WARP, V_FIRE, V_COUNT };
-static const char *const k_name[V_COUNT] = { "Spectrum", "Spectrogram", "Oscilloscope", "Vector", "Psytrance", "Warp", "Fire" };
+enum { V_SPEC, V_GRAM, V_SCOPE, V_VECTOR, V_TRANCE, V_WARP, V_FIRE, V_PLASMA, V_SYNTH, V_MANDALA, V_COUNT };
+static const char *const k_name[V_COUNT] = { "Spectrum", "Spectrogram", "Oscilloscope", "Vector", "Psytrance", "Warp", "Fire", "Plasma", "Synthwave", "Mandala" };
 static int s_on, s_mode, s_tap, s_label, s_t, s_bass;
 static Col s_hue[256];
 static uint8_t s_buf[HH][HW], s_ang[HH][HW], s_dep[HH][HW];
@@ -167,6 +167,13 @@ void vis_full_keys(App *a, int *down, int held)
         memset(s_buf, 0, sizeof(s_buf));
     }
     *down &= ~(KEY_L | KEY_R);
+}
+
+/* s_sin only holds 3/4 of a cycle, so mirror the second half */
+static int wave(int i)
+{
+    i &= N - 1;
+    return i < N / 2 ? s_sin[i] : -s_sin[i - N / 2];
 }
 
 static void full_init(void)
@@ -267,6 +274,41 @@ void vis_full(App *a, Surf *s)
             if (p[2] <= 8) continue;
             gfx_line(s, GW / 2 + p[0] * 64 / oz, GH / 2 + p[1] * 64 / oz, GW / 2 + p[0] * 64 / p[2], GH / 2 + p[1] * 64 / p[2], s_hue[(i * 11 + s_t) & 255]);
         }
+    } else if (s_mode == V_PLASMA) {
+        for (int y = 0; y < HH; y++)
+            for (int x = 0; x < HW; x++) {
+                int v = (wave(x * 6 + s_t * 3) + wave(y * 8 + s_t * 2) + wave((x + y) * 4 + s_t)) >> 9;
+                px2(s, x, y, shade(s_hue[(v + s_t) & 255], clamp(8 + s_bass / 28, 0, 16)));
+            }
+    } else if (s_mode == V_SYNTH) {
+        const int hz = 112;
+        gfx_grad(s, 0, 0, GW, hz, HEXC(0x0B0030), HEXC(0xC0207A));
+        int r = 34 + s_bass / 14; /* sun pumps with the bass */
+        for (int y = -r; y < 0; y += 1) {
+            if (y > -r / 2 && (y & 7) < 2) continue;
+            int w = (int)sqrtf((float)(r * r - y * y));
+            gfx_hline(s, GW / 2 - w, hz + y, w * 2, s_hue[(40 + y / 2) & 255]);
+        }
+        gfx_fill(s, 0, hz, GW, GH - hz, HEXC(0x0A0016));
+        for (int i = -10; i <= 10; i++) gfx_line(s, GW / 2 + i * 8, hz, clamp(GW / 2 + i * 48, 0, GW - 1), GH - 1, HEXC(0x00E5FF));
+        for (int i = 0; i < 8; i++) {
+            int d = i * 32 + (s_t * 2 & 31);
+            gfx_hline(s, 0, hz + d * d * (GH - hz - 1) / (256 * 256), GW, HEXC(0xFF2BD6));
+        }
+        for (int b = 0; b < 32; b++) { /* skyline */
+            int h = lv[b * 3] / 6;
+            gfx_fill(s, b * 8, hz - h, 7, h, HEXC(0x12002A));
+            gfx_hline(s, b * 8, hz - h, 7, s_hue[(b * 8 + s_t) & 255]);
+        }
+    } else if (s_mode == V_MANDALA) {
+        for (int y = 0; y < HH; y++)
+            for (int x = 0; x < HW; x++) {
+                int an = s_ang[y][x], rad = 1400 / (s_dep[y][x] + 1); /* roughly the radius */
+                int petal = abs(((an * 6 + s_t) & 255) - 128);
+                int band = lv[clamp(rad, 0, HH - 1)];
+                int ring = abs(((rad * 12 + petal - s_t * 3) & 255) - 128);
+                px2(s, x, y, shade(s_hue[(rad * 4 + petal / 2 + s_t) & 255], clamp((ring + band - 110) / 10, 0, 16)));
+            }
     } else {
         for (int x = 0; x < HW; x++) s_buf[HH - 1][x] = (uint8_t)clamp(lv[x * 48 / HW] + rand() % 120 - 40, 0, 255);
         for (int y = 0; y < HH - 1; y++)
