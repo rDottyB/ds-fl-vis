@@ -136,7 +136,7 @@ void vis_strip(App *a, Surf *s, int x, int y, int w, int h)
 #define HH 96
 enum { V_SPEC, V_GRAM, V_SCOPE, V_VECTOR, V_TRANCE, V_WARP, V_FIRE, V_PLASMA, V_SYNTH, V_MANDALA, V_COUNT };
 static const char *const k_name[V_COUNT] = { "Spectrum", "Spectrogram", "Oscilloscope", "Vector", "Psytrance", "Warp", "Fire", "Plasma", "Synthwave", "Mandala" };
-static int s_on, s_mode, s_tap, s_label, s_t, s_bass;
+static int s_on, s_mode, s_tap, s_label, s_t, s_bass, s_c, s_freeze;
 static Col s_hue[256];
 static uint8_t s_buf[HH][HW], s_ang[HH][HW], s_dep[HH][HW];
 
@@ -149,7 +149,7 @@ void vis_full_keys(App *a, int *down, int held)
     if ((*down & KEY_START) && (held & KEY_R) && (held & KEY_UP)) {
         *down &= ~(KEY_START | KEY_UP);
         s_on = !s_on;
-        s_tap = 0;
+        s_tap = s_freeze = 0;
         s_label = 45;
         memset(s_buf, 0, sizeof(s_buf));
         audio_scope_enable(s_on ? 2 : a->setVis != 0);
@@ -157,12 +157,18 @@ void vis_full_keys(App *a, int *down, int held)
         return;
     }
     if (!s_on) return;
+    if ((*down & KEY_START) && (held & KEY_R)) { /* freeze the picture, colours keep moving */
+        *down &= ~KEY_START;
+        s_freeze = !s_freeze;
+        s_tap = 0;
+        return;
+    }
     /* a tap (press and release with nothing else) cycles, so L+START etc. still work */
     if (*down & (KEY_L | KEY_R)) s_tap = *down & (KEY_L | KEY_R);
     if (s_tap && ((*down & ~s_tap) || (held & (KEY_L | KEY_R)) == (KEY_L | KEY_R))) s_tap = 0;
     if (s_tap && !(held & s_tap)) {
         s_mode = (s_mode + (s_tap == KEY_R ? 1 : V_COUNT - 1)) % V_COUNT;
-        s_tap = 0;
+        s_tap = s_freeze = 0;
         s_label = 45;
         memset(s_buf, 0, sizeof(s_buf));
     }
@@ -211,8 +217,10 @@ void vis_full(App *a, Surf *s)
     static int init, star[96][3];
     (void)a;
     if (!init) { full_init(); init = 1; }
-    audio_scope(smp, N);
-    audio_scope_side(side, N);
+    if (!s_freeze) {
+        audio_scope(smp, N);
+        audio_scope_side(side, N);
+    }
     for (int i = 0; i < N; i++) re[i] = (smp[i] * s_win[i]) >> 15, im[i] = 0;
     fft(re, im);
     int lv[HH], low = 0; /* 0..255 per band, low to high */
@@ -222,22 +230,27 @@ void vis_full(App *a, Surf *s)
         lv[k] = clamp((log2q8((ar > ai ? ar + ai / 2 : ai + ar / 2) * 16 + 1) - 3 * 256) / 11, 0, 255);
         if (k < 6 && lv[k] > low) low = lv[k];
     }
-    s_bass = low > s_bass ? low : s_bass * 7 / 8;
-    s_t += 2 + s_bass / 40;
+    s_c += 2 + s_bass / 40;
+    if (!s_freeze) {
+        s_bass = low > s_bass ? low : s_bass * 7 / 8;
+        s_t += 2 + s_bass / 40;
+    }
 
     if (s_mode <= V_VECTOR) gfx_fill(s, 0, 0, GW, GH, HEXC(0x05060A));
     if (s_mode == V_SPEC) {
         for (int b = 0; b < 32; b++) {
             int h = lv[b * 3] * GH / 256;
-            for (int y = 0; y < h; y += 4) gfx_fill(s, b * 8, GH - 3 - y, 7, 3, s_hue[(b * 6 + y / 3) & 255]);
+            for (int y = 0; y < h; y += 4) gfx_fill(s, b * 8, GH - 3 - y, 7, 3, s_hue[(b * 6 + y / 3 + s_c) & 255]);
         }
     } else if (s_mode == V_GRAM) {
         for (int y = 0; y < HH; y++) {
-            memmove(s_buf[y], s_buf[y] + 1, HW - 1);
-            s_buf[y][HW - 1] = (uint8_t)lv[HH - 1 - y];
+            if (!s_freeze) {
+                memmove(s_buf[y], s_buf[y] + 1, HW - 1);
+                s_buf[y][HW - 1] = (uint8_t)lv[HH - 1 - y];
+            }
             for (int x = 0; x < HW; x++) {
                 int v = s_buf[y][x];
-                px2(s, x, y, shade(s_hue[(170 - v * 170 / 255) & 255], clamp(v / 10, 0, 16)));
+                px2(s, x, y, shade(s_hue[(170 - v * 170 / 255 + s_c) & 255], clamp(v / 10, 0, 16)));
             }
         }
     } else if (s_mode == V_SCOPE) {
@@ -246,14 +259,14 @@ void vis_full(App *a, Surf *s)
             if (smp[i - 1] < 0 && smp[i] >= 0) { st = i; break; }
         for (int x = 0; x < GW; x++) {
             int y = clamp(GH / 2 - smp[st + x] * (GH / 2) / 24000, 1, GH - 2);
-            if (x) gfx_line(s, x - 1, py, x, y, s_hue[(x + s_t) & 255]);
+            if (x) gfx_line(s, x - 1, py, x, y, s_hue[(x + s_c) & 255]);
             py = y;
         }
     } else if (s_mode == V_VECTOR) {
         int ox = GW / 2, oy = GH / 2;
         for (int i = 0; i < N; i++) {
             int x = clamp(GW / 2 + side[i] / 150, 0, GW - 1), y = clamp(GH / 2 - smp[i] / 260, 0, GH - 1);
-            if (i) gfx_line(s, ox, oy, x, y, s_hue[(i / 3 + s_t) & 255]);
+            if (i) gfx_line(s, ox, oy, x, y, s_hue[(i / 3 + s_c) & 255]);
             ox = x, oy = y;
         }
     } else if (s_mode == V_TRANCE) {
@@ -262,7 +275,7 @@ void vis_full(App *a, Surf *s)
                 int d = s_dep[y][x], an = s_ang[y][x];
                 int k = abs(((an * 8 + d * 2 + s_t) & 255) - 128); /* mirrored petals */
                 int rings = abs((((d + s_t) * 6) & 255) - 128);
-                px2(s, x, y, shade(s_hue[(d * 3 + k + s_t * 2) & 255], clamp((k + rings + s_bass / 2) / 16 - 2, 0, 16)));
+                px2(s, x, y, shade(s_hue[(d * 3 + k + s_c * 2) & 255], clamp((k + rings + s_bass / 2) / 16 - 2, 0, 16)));
             }
     } else if (s_mode == V_WARP) {
         gfx_fill(s, 0, 0, GW, GH, HEXC(0x000004));
@@ -270,15 +283,15 @@ void vis_full(App *a, Surf *s)
             int *p = star[i];
             if (p[2] <= 8) p[0] = rand() % 512 - 256, p[1] = rand() % 384 - 192, p[2] = 64 + rand() % 192;
             int oz = p[2] + 4 + s_bass / 12;
-            p[2] -= 2 + s_bass / 24;
+            if (!s_freeze) p[2] -= 2 + s_bass / 24;
             if (p[2] <= 8) continue;
-            gfx_line(s, GW / 2 + p[0] * 64 / oz, GH / 2 + p[1] * 64 / oz, GW / 2 + p[0] * 64 / p[2], GH / 2 + p[1] * 64 / p[2], s_hue[(i * 11 + s_t) & 255]);
+            gfx_line(s, GW / 2 + p[0] * 64 / oz, GH / 2 + p[1] * 64 / oz, GW / 2 + p[0] * 64 / p[2], GH / 2 + p[1] * 64 / p[2], s_hue[(i * 11 + s_c) & 255]);
         }
     } else if (s_mode == V_PLASMA) {
         for (int y = 0; y < HH; y++)
             for (int x = 0; x < HW; x++) {
                 int v = (wave(x * 6 + s_t * 3) + wave(y * 8 + s_t * 2) + wave((x + y) * 4 + s_t)) >> 9;
-                px2(s, x, y, shade(s_hue[(v + s_t) & 255], clamp(8 + s_bass / 28, 0, 16)));
+                px2(s, x, y, shade(s_hue[(v + s_c) & 255], clamp(8 + s_bass / 28, 0, 16)));
             }
     } else if (s_mode == V_SYNTH) {
         const int hz = 112;
@@ -287,7 +300,7 @@ void vis_full(App *a, Surf *s)
         for (int y = -r; y < 0; y += 1) {
             if (y > -r / 2 && (y & 7) < 2) continue;
             int w = (int)sqrtf((float)(r * r - y * y));
-            gfx_hline(s, GW / 2 - w, hz + y, w * 2, s_hue[(40 + y / 2) & 255]);
+            gfx_hline(s, GW / 2 - w, hz + y, w * 2, s_hue[(40 + y / 2 + s_c / 4) & 255]);
         }
         gfx_fill(s, 0, hz, GW, GH - hz, HEXC(0x0A0016));
         for (int i = -10; i <= 10; i++) gfx_line(s, GW / 2 + i * 8, hz, clamp(GW / 2 + i * 48, 0, GW - 1), GH - 1, HEXC(0x00E5FF));
@@ -298,7 +311,7 @@ void vis_full(App *a, Surf *s)
         for (int b = 0; b < 32; b++) { /* skyline */
             int h = lv[b * 3] / 6;
             gfx_fill(s, b * 8, hz - h, 7, h, HEXC(0x12002A));
-            gfx_hline(s, b * 8, hz - h, 7, s_hue[(b * 8 + s_t) & 255]);
+            gfx_hline(s, b * 8, hz - h, 7, s_hue[(b * 8 + s_c) & 255]);
         }
     } else if (s_mode == V_MANDALA) {
         for (int y = 0; y < HH; y++)
@@ -307,11 +320,11 @@ void vis_full(App *a, Surf *s)
                 int petal = abs(((an * 6 + s_t) & 255) - 128);
                 int band = lv[clamp(rad, 0, HH - 1)];
                 int ring = abs(((rad * 12 + petal - s_t * 3) & 255) - 128);
-                px2(s, x, y, shade(s_hue[(rad * 4 + petal / 2 + s_t) & 255], clamp((ring + band - 110) / 10, 0, 16)));
+                px2(s, x, y, shade(s_hue[(rad * 4 + petal / 2 + s_c) & 255], clamp((ring + band - 110) / 10, 0, 16)));
             }
     } else {
-        for (int x = 0; x < HW; x++) s_buf[HH - 1][x] = (uint8_t)clamp(lv[x * 48 / HW] + rand() % 120 - 40, 0, 255);
-        for (int y = 0; y < HH - 1; y++)
+        for (int x = 0; !s_freeze && x < HW; x++) s_buf[HH - 1][x] = (uint8_t)clamp(lv[x * 48 / HW] + rand() % 120 - 40, 0, 255);
+        for (int y = 0; !s_freeze && y < HH - 1; y++)
             for (int x = 0; x < HW; x++) {
                 int v = (s_buf[y + 1][(x + HW - 1) % HW] + s_buf[y + 1][x] * 2 + s_buf[y + 1][(x + 1) % HW]) / 4 - (rand() & 3);
                 s_buf[y][x] = (uint8_t)(v < 0 ? 0 : v);
@@ -319,7 +332,7 @@ void vis_full(App *a, Surf *s)
         for (int y = 0; y < HH; y++)
             for (int x = 0; x < HW; x++) {
                 int v = s_buf[y][x];
-                px2(s, x, y, shade(s_hue[(v / 4 + s_t / 4) & 255], clamp(v / 8, 0, 16)));
+                px2(s, x, y, shade(s_hue[(v / 4 + s_c / 4) & 255], clamp(v / 8, 0, 16)));
             }
     }
     if (s_label) {
