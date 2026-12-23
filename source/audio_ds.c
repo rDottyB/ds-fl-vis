@@ -81,7 +81,13 @@ static int s_cpuSmooth;
 static int16_t s_scope[SCOPE_N];
 static volatile uint32_t s_scopeW;
 static int s_scopeOn;
+static int16_t s_side[SCOPE_N];
 void audio_scope_enable(int on) { s_scopeOn = on; }
+void audio_scope_side(int16_t *out, int n)
+{
+    uint32_t w = s_scopeW;
+    for (int i = 0; i < n; i++) out[i] = s_side[(w - n + i) & (SCOPE_N - 1)];
+}
 void audio_scope(int16_t *out, int n)
 {
     uint32_t w = s_scopeW;
@@ -111,10 +117,13 @@ static mm_word stream_cb(mm_word length, mm_addr dest, mm_stream_formats format)
     (void)format;
     u16 t0 = timerTick(CPU_TIMER);
     mixer_render(&s_mix, s_proj, s_tr, (int16_t *)dest, length);
-    if (s_scopeOn && s_tr->playing) {
+    if (s_scopeOn == 2 || (s_scopeOn && s_tr->playing)) {
         const int16_t *d = (const int16_t *)dest;
         uint32_t n = length > SCOPE_N ? SCOPE_N : length, w = s_scopeW;
-        for (uint32_t i = length - n; i < length; i++, w++) s_scope[w & (SCOPE_N - 1)] = (int16_t)((d[2 * i] + d[2 * i + 1]) >> 1);
+        for (uint32_t i = length - n; i < length; i++, w++) {
+            s_scope[w & (SCOPE_N - 1)] = (int16_t)((d[2 * i] + d[2 * i + 1]) >> 1);
+            s_side[w & (SCOPE_N - 1)] = (int16_t)((d[2 * i] - d[2 * i + 1]) >> 1);
+        }
         s_scopeW = w;
     }
     if (s_loud) loud(dest, length);

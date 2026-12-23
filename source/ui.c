@@ -1034,7 +1034,7 @@ static void draw_bar(App *a, Surf *s)
     else draw_hint(a, s);
 }
 
-int ui_draw(App *a)
+static int draw_ui(App *a)
 {
     static unsigned frame, lastPanel;
     int out = 0;
@@ -1213,6 +1213,21 @@ int ui_draw(App *a)
     a->ddDirty = 0;
     a->dirtyBot = 0;
     a->headDirty = 0;
+    return out;
+}
+
+int ui_draw(App *a)
+{
+    static unsigned n;
+    int out = draw_ui(a);
+    if (vis_full_on()) {
+        out &= ~2; /* the visualizer owns the top screen */
+        if (++n & 1) {
+            vis_full(a, &g_top);
+            ui_rows(&g_top, 0, GH);
+            out |= 2;
+        }
+    }
     return out;
 }
 

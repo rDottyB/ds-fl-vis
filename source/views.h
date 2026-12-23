@@ -164,6 +164,9 @@ int share_write_card(const App *a, const char *wavPath, char *pngPath, int pngLe
 void share_draw_card(const App *a, Surf *s, int x, int y);
 int share_write_png(const App *a, const char *path);
 void vis_strip(App *a, Surf *s, int x, int y, int w, int h);
+int vis_full_on(void);
+void vis_full_keys(App *a, int *down, int held);
+void vis_full(App *a, Surf *s);
 int autorec_index(const App *a, int param);
 void autorec_lane_label(const Project *p, int lane, char *top, int tn, char *bot, int bn);
 void autorec_toggle(App *a);

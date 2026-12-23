@@ -1115,6 +1115,7 @@ int main(int argc, char **argv)
             continue;
         }
 
+        vis_full_keys(a, &in.down, in.held);
         int L = (in.held & KEY_L) != 0;
         if ((in.down & KEY_START) && (in.held & KEY_R)) {
             in.down &= ~KEY_START;

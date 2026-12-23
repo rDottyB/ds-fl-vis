@@ -1,6 +1,7 @@
 #include <nds.h>
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
 
 #include "views.h"
 #include "ui.h"
@@ -128,4 +129,160 @@ void vis_strip(App *a, Surf *s, int x, int y, int w, int h)
     gfx_fill(s, x, y, w, h, HEXC(0x1B2125));
     if (a->setVis == 2) waveform(s, x, y, w, h);
     else spectrum(s, x, y, w, h);
+}
+
+/* Full top screen visualizers: R+Up+START toggles, L / R cycles */
+#define HW 128
+#define HH 96
+enum { V_SPEC, V_GRAM, V_SCOPE, V_VECTOR, V_TRANCE, V_WARP, V_FIRE, V_COUNT };
+static const char *const k_name[V_COUNT] = { "Spectrum", "Spectrogram", "Oscilloscope", "Vector", "Psytrance", "Warp", "Fire" };
+static int s_on, s_mode, s_tap, s_label, s_t, s_bass;
+static Col s_hue[256];
+static uint8_t s_buf[HH][HW], s_ang[HH][HW], s_dep[HH][HW];
+
+int vis_full_on(void) { return s_on; }
+
+static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+void vis_full_keys(App *a, int *down, int held)
+{
+    if ((*down & KEY_START) && (held & KEY_R) && (held & KEY_UP)) {
+        *down &= ~(KEY_START | KEY_UP);
+        s_on = !s_on;
+        s_tap = 0;
+        s_label = 45;
+        memset(s_buf, 0, sizeof(s_buf));
+        audio_scope_enable(s_on ? 2 : a->setVis != 0);
+        ui_mark_all(a);
+        return;
+    }
+    if (!s_on) return;
+    /* a tap (press and release with nothing else) cycles, so L+START etc. still work */
+    if (*down & (KEY_L | KEY_R)) s_tap = *down & (KEY_L | KEY_R);
+    if (s_tap && ((*down & ~s_tap) || (held & (KEY_L | KEY_R)) == (KEY_L | KEY_R))) s_tap = 0;
+    if (s_tap && !(held & s_tap)) {
+        s_mode = (s_mode + (s_tap == KEY_R ? 1 : V_COUNT - 1)) % V_COUNT;
+        s_tap = 0;
+        s_label = 45;
+        memset(s_buf, 0, sizeof(s_buf));
+    }
+    *down &= ~(KEY_L | KEY_R);
+}
+
+static void full_init(void)
+{
+    if (!s_ready) vis_init();
+    for (int i = 0; i < 256; i++) {
+        int p = i * 6, f = p & 255, q = 255 - f;
+        const int c[6][3] = { {255, f, 0}, {q, 255, 0}, {0, 255, f}, {0, q, 255}, {f, 0, 255}, {255, 0, q} };
+        s_hue[i] = RGBC(c[p >> 8][0], c[p >> 8][1], c[p >> 8][2]);
+    }
+    for (int y = 0; y < HH; y++)
+        for (int x = 0; x < HW; x++) {
+            float dx = x - HW / 2 + 0.5f, dy = y - HH / 2 + 0.5f;
+            s_ang[y][x] = (uint8_t)(int)(atan2f(dy, dx) * 128 / (float)M_PI);
+            s_dep[y][x] = (uint8_t)(int)(1400 / (sqrtf(dx * dx + dy * dy) + 3));
+        }
+}
+
+static void px2(Surf *s, int x, int y, Col c)
+{
+    Col *p = s->px + y * 2 * GW + x * 2;
+    p[0] = p[1] = p[GW] = p[GW + 1] = c;
+}
+
+static Col shade(Col c, int v) /* v 0..16 */
+{
+    int r = (c & 31) * v >> 4, g = ((c >> 5) & 31) * v >> 4, b = ((c >> 10) & 31) * v >> 4;
+    return (Col)(r | g << 5 | b << 10 | 0x8000);
+}
+
+void vis_full(App *a, Surf *s)
+{
+    static int16_t smp[N], side[N];
+    static int32_t re[N], im[N];
+    static int init, star[96][3];
+    (void)a;
+    if (!init) { full_init(); init = 1; }
+    audio_scope(smp, N);
+    audio_scope_side(side, N);
+    for (int i = 0; i < N; i++) re[i] = (smp[i] * s_win[i]) >> 15, im[i] = 0;
+    fft(re, im);
+    int lv[HH], low = 0; /* 0..255 per band, low to high */
+    for (int k = 0; k < HH; k++) {
+        int bin = 1 + k + k * k / 60;
+        int ar = abs((int)re[bin]), ai = abs((int)im[bin]);
+        lv[k] = clamp((log2q8((ar > ai ? ar + ai / 2 : ai + ar / 2) * 16 + 1) - 3 * 256) / 11, 0, 255);
+        if (k < 6 && lv[k] > low) low = lv[k];
+    }
+    s_bass = low > s_bass ? low : s_bass * 7 / 8;
+    s_t += 2 + s_bass / 40;
+
+    if (s_mode <= V_VECTOR) gfx_fill(s, 0, 0, GW, GH, HEXC(0x05060A));
+    if (s_mode == V_SPEC) {
+        for (int b = 0; b < 32; b++) {
+            int h = lv[b * 3] * GH / 256;
+            for (int y = 0; y < h; y += 4) gfx_fill(s, b * 8, GH - 3 - y, 7, 3, s_hue[(b * 6 + y / 3) & 255]);
+        }
+    } else if (s_mode == V_GRAM) {
+        for (int y = 0; y < HH; y++) {
+            memmove(s_buf[y], s_buf[y] + 1, HW - 1);
+            s_buf[y][HW - 1] = (uint8_t)lv[HH - 1 - y];
+            for (int x = 0; x < HW; x++) {
+                int v = s_buf[y][x];
+                px2(s, x, y, shade(s_hue[(170 - v * 170 / 255) & 255], clamp(v / 10, 0, 16)));
+            }
+        }
+    } else if (s_mode == V_SCOPE) {
+        int st = 0, py = GH / 2;
+        for (int i = 1; i < N - GW; i++)
+            if (smp[i - 1] < 0 && smp[i] >= 0) { st = i; break; }
+        for (int x = 0; x < GW; x++) {
+            int y = clamp(GH / 2 - smp[st + x] * (GH / 2) / 24000, 1, GH - 2);
+            if (x) gfx_line(s, x - 1, py, x, y, s_hue[(x + s_t) & 255]);
+            py = y;
+        }
+    } else if (s_mode == V_VECTOR) {
+        int ox = GW / 2, oy = GH / 2;
+        for (int i = 0; i < N; i++) {
+            int x = clamp(GW / 2 + side[i] / 150, 0, GW - 1), y = clamp(GH / 2 - smp[i] / 260, 0, GH - 1);
+            if (i) gfx_line(s, ox, oy, x, y, s_hue[(i / 3 + s_t) & 255]);
+            ox = x, oy = y;
+        }
+    } else if (s_mode == V_TRANCE) {
+        for (int y = 0; y < HH; y++)
+            for (int x = 0; x < HW; x++) {
+                int d = s_dep[y][x], an = s_ang[y][x];
+                int k = abs(((an * 8 + d * 2 + s_t) & 255) - 128); /* mirrored petals */
+                int rings = abs((((d + s_t) * 6) & 255) - 128);
+                px2(s, x, y, shade(s_hue[(d * 3 + k + s_t * 2) & 255], clamp((k + rings + s_bass / 2) / 16 - 2, 0, 16)));
+            }
+    } else if (s_mode == V_WARP) {
+        gfx_fill(s, 0, 0, GW, GH, HEXC(0x000004));
+        for (int i = 0; i < 96; i++) {
+            int *p = star[i];
+            if (p[2] <= 8) p[0] = rand() % 512 - 256, p[1] = rand() % 384 - 192, p[2] = 64 + rand() % 192;
+            int oz = p[2] + 4 + s_bass / 12;
+            p[2] -= 2 + s_bass / 24;
+            if (p[2] <= 8) continue;
+            gfx_line(s, GW / 2 + p[0] * 64 / oz, GH / 2 + p[1] * 64 / oz, GW / 2 + p[0] * 64 / p[2], GH / 2 + p[1] * 64 / p[2], s_hue[(i * 11 + s_t) & 255]);
+        }
+    } else {
+        for (int x = 0; x < HW; x++) s_buf[HH - 1][x] = (uint8_t)clamp(lv[x * 48 / HW] + rand() % 120 - 40, 0, 255);
+        for (int y = 0; y < HH - 1; y++)
+            for (int x = 0; x < HW; x++) {
+                int v = (s_buf[y + 1][(x + HW - 1) % HW] + s_buf[y + 1][x] * 2 + s_buf[y + 1][(x + 1) % HW]) / 4 - (rand() & 3);
+                s_buf[y][x] = (uint8_t)(v < 0 ? 0 : v);
+            }
+        for (int y = 0; y < HH; y++)
+            for (int x = 0; x < HW; x++) {
+                int v = s_buf[y][x];
+                px2(s, x, y, shade(s_hue[(v / 4 + s_t / 4) & 255], clamp(v / 8, 0, 16)));
+            }
+    }
+    if (s_label) {
+        s_label--;
+        gfx_fill(s, 0, 0, GW, 14, HEXC(0x000000));
+        gfx_text_c(s, F_SMALL, 0, GW, 2, k_name[s_mode], HEXC(0xFFFFFF));
+    }
 }
